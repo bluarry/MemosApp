@@ -41,6 +41,11 @@ class _MoeMemosState extends State<MoeMemos> {
       future: _notebook,
       builder: (context, snapshot) {
         if (snapshot.hasData) return NotebookHome(book: snapshot.requireData);
+        final errorCode = switch (snapshot.error) {
+          PlatformException(:final code) => code,
+          final Object error => error.runtimeType.toString(),
+          null => null,
+        };
         return Scaffold(
           body: Center(
             child: snapshot.hasError
@@ -49,6 +54,7 @@ class _MoeMemosState extends State<MoeMemos> {
                     spacing: 16,
                     children: [
                       Text(tr(context, '无法打开笔记本', 'Could not open notebook')),
+                      if (errorCode != null) Text(errorCode),
                       FilledButton(
                         onPressed: () =>
                             setState(() => _notebook = Notebook.open()),

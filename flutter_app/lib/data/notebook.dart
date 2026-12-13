@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
@@ -86,8 +87,23 @@ class Notebook extends ChangeNotifier {
   Timer? _retry;
   Timer? _deferredSync;
 
+  static Future<Directory> _supportDirectory() async {
+    try {
+      return await getApplicationSupportDirectory();
+    } catch (_) {
+      if (!Platform.isIOS) rethrow;
+      // Use the same Foundation directory if the Dart native asset fails to load.
+      const storage = MethodChannel('moe_memos/storage');
+      final path = await storage.invokeMethod<String>(
+        'applicationSupportDirectory',
+      );
+      if (path == null || !p.isAbsolute(path)) rethrow;
+      return Directory(path);
+    }
+  }
+
   static Future<Notebook> open() async {
-    final support = await getApplicationSupportDirectory();
+    final support = await _supportDirectory();
     final directory = await Directory(
       p.join(support.path, 'attachments'),
     ).create(recursive: true);
