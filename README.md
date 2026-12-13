@@ -28,8 +28,9 @@ Moe Memos 是一款面向 Android 和 iOS 的随手记应用。可以把笔记�
 | --- | --- | --- |
 | Android | Android 7.0 及以上 | 下载 `MoeMemos-<版本>.apk` 后安装 |
 | iOS | iOS 15 及以上 | 下载 `MoeMemos-<版本>-unsigned.ipa`，自行签名后安装 |
+| 已越狱的 iOS | iOS 15 及以上 | 选择 `MoeMemos-<版本>-ios-rootless.deb` 或 `MoeMemos-<版本>-ios-rootful.deb`，由越狱环境中的包管理器安装 |
 
-两个安装包及 `SHA256SUMS.txt` 均可在 GitHub Releases 下载。[发布页](https://github.com/bluarry/MoeMemosAndroid/releases)
+安装包及校验文件 `SHA256SUMS.txt` 随新版本发布。[GitHub Releases](https://github.com/bluarry/MoeMemosAndroid/releases)
 
 使用 AltStore Classic 的 iPhone 和 iPad 用户可以参考 [NAS 无线续签指南](doc/altserver/README.md)，了解如何部署 Docker 镜像、开启 Wi-Fi 同步和新增设备。
 

@@ -49,9 +49,28 @@ flutter build ipa --release
 
 [Flutter iOS 发布文档](https://docs.flutter.dev/deployment/ios)
 
+## 构建越狱版 iOS DEB
+
+在装有 Xcode 和 Homebrew 的 macOS 上运行以下命令。把示例版本换成 `pubspec.yaml` 中加号前的版本。
+
+```sh
+brew install dpkg
+flutter build ios --release --no-codesign
+bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.6 build/ios/deb
+```
+
+脚本对应用副本做 ad hoc 签名并打包，输出位于 `build/ios/deb/`。按照设备的越狱类型，用支持本地 DEB 的包管理器安装相应文件。
+
+| DEB 后缀 | 适用环境 | 安装位置 |
+| --- | --- | --- |
+| `ios-rootless.deb` | 标准 Rootless（`iphoneos-arm64`） | `/var/jb/Applications/MoeMemos.app` |
+| `ios-rootful.deb` | Rootful（`iphoneos-arm`） | `/Applications/MoeMemos.app` |
+
+设备需处于已越狱状态，系统版本需满足应用当前要求（iOS 15 及以上）。从 IPA 版迁移前，请先在应用内导出笔记备份，以便在 DEB 版恢复。 [Theos 打包说明](https://theos.dev/docs/packaging)
+
 ## GitHub Actions
 
-[Build and release Flutter Moe Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和双平台打包。推送与 `pubspec.yaml` 版本一致的标签，例如 `v1.0.0`，会自动在 GitHub Releases 发布签名 APK、未签名 IPA 和 `SHA256SUMS.txt`。如 `v1.0.0-beta.1` 的标签会发布为预发布版。已有同名 Releases 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
+[Build and release Flutter Moe Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和双平台打包。推送与 `pubspec.yaml` 版本一致的标签，例如 `v1.0.0`，会自动在 GitHub Releases 发布签名 APK、未签名 IPA、两个越狱版 DEB 和覆盖全部安装包的 `SHA256SUMS.txt`。如 `v1.0.0-beta.1` 的标签会发布为预发布版。已有同名 Releases 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
 
 发版前可在仓库根目录的 `release-notes/` 下提交与标签同名的 Markdown 文件，例如 [`v1.0.3.md`](../release-notes/v1.0.3.md)。工作流会将文件用作 Release 正文。未提供文件时，由 GitHub 自动生成版本说明。
 
