@@ -23,7 +23,7 @@ minimum_os="$(plutil -extract MinimumOSVersion raw -o - "$plist")"
 [[ "$minimum_os" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]
 test -x "$source_app/$executable"
 test ! -e "$source_app/embedded.mobileprovision"
-lipo -verify_arch arm64 "$source_app/$executable"
+lipo "$source_app/$executable" -verify_arch arm64
 
 stage="$(mktemp -d "${TMPDIR:-/tmp}/moe-deb.XXXXXX")"
 trap 'rm -rf -- "$stage"' EXIT

@@ -56,7 +56,7 @@ flutter build ipa --release
 ```sh
 brew install dpkg
 flutter build ios --release --no-codesign
-bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.6 build/ios/deb
+bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.7 build/ios/deb
 ```
 
 脚本对应用副本做 ad hoc 签名并打包，输出位于 `build/ios/deb/`。按照设备的越狱类型，用支持本地 DEB 的包管理器安装相应文件。
