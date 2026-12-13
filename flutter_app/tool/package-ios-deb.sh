@@ -32,7 +32,8 @@ ditto "$source_app" "$signed_app"
 
 # Use the bundle's own identifier for app-local Keychain storage.
 entitlements="$stage/Entitlements.plist"
-plutil -create xml1 "$entitlements"
+tool_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+cp "$tool_dir/ios-deb-entitlements.plist" "$entitlements"
 plutil -insert application-identifier -string "$bundle_id" "$entitlements"
 
 if [[ -d "$signed_app/Frameworks" ]]; then
@@ -45,6 +46,8 @@ fi
 codesign --force --sign - --timestamp=none --generate-entitlement-der \
   --entitlements "$entitlements" "$signed_app"
 codesign --verify --deep --strict "$signed_app"
+# dpkg installs this copy as root, but iOS runs Moe Memos as mobile.
+chmod -R a+rX "$signed_app"
 
 package_deb() {
   local scheme="$1" arch="$2" prefix="$3"
