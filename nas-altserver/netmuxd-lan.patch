@@ -1,0 +1,30 @@
+--- a/src/mdns.rs
++++ b/src/mdns.rs
+@@ -26,2 +26,16 @@
+     };
++    // Optional local interface address with prefix length, e.g. 192.0.2.10/24.
++    let lan = std::env::var("NETMUXD_LAN").ok().filter(|s| !s.is_empty()).map(|s| {
++        let (ip, prefix) = s.split_once('/').expect("NETMUXD_LAN needs local IPv4/prefix");
++        let ip = ip.parse::<std::net::Ipv4Addr>().expect("invalid NETMUXD_LAN address");
++        let bits = prefix.parse::<u32>().expect("invalid NETMUXD_LAN prefix");
++        assert!((1..=32).contains(&bits), "invalid NETMUXD_LAN prefix");
++        let mask = u32::MAX << (32 - bits);
++        let network = u32::from(ip) & mask;
++        daemon.disable_interface(mdns_sd::IfKind::All)
++            .and_then(|_| daemon.enable_interface(mdns_sd::IfKind::Addr(IpAddr::V4(ip))))
++            .expect("cannot select mDNS interface");
++        log::info!("mDNS interface {ip}, device subnet {}/{bits}", std::net::Ipv4Addr::from(network));
++        (network, mask)
++    });
+     let receiver = match daemon.browse(&browse_type) {
+@@ -47,2 +61,9 @@
+-        let addr = match pick_address(&resolved) {
++        let addr = if let Some((network, mask)) = lan {
++            resolved.addresses.iter().map(|a| a.to_ip_addr()).find(|addr| {
++                matches!(addr, IpAddr::V4(ip) if (u32::from(*ip) & mask) == network)
++            })
++        } else {
++            pick_address(&resolved)
++        };
++        let addr = match addr {
+             Some(a) => a,

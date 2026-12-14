@@ -1,0 +1,58 @@
+services:
+  netmuxd:
+    image: ${NAS_ALTSERVER_IMAGE_BASE:-ghcr.io/bluarry/moememosandroid}-netmuxd:${NAS_ALTSERVER_TAG:-latest}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      RUST_LOG: info
+      # Optional VM address/prefix (not the network address), e.g. 192.0.2.10/24.
+      NETMUXD_LAN: ${NAS_ALTSERVER_LAN:-}
+    command:
+      - --socket-path
+      - /mux/usbmuxd
+      - --plist-storage
+      - /var/lib/lockdown
+      - --disable-usb
+    volumes:
+      - ./data/pairing:/var/lib/lockdown
+      - ./data/mux:/mux
+    healthcheck:
+      test: [CMD-SHELL, 'test -S /mux/usbmuxd']
+      interval: 5s
+      timeout: 3s
+      retries: 6
+
+  altserver:
+    image: ${NAS_ALTSERVER_IMAGE_BASE:-ghcr.io/bluarry/moememosandroid}-altserver:${NAS_ALTSERVER_TAG:-latest}
+    network_mode: host
+    hostname: altserver-nas
+    init: true
+    restart: unless-stopped
+    depends_on:
+      netmuxd:
+        condition: service_healthy
+    environment:
+      USBMUXD_SOCKET_ADDRESS: UNIX:/mux/usbmuxd
+      XDG_CONFIG_HOME: /var/lib/altserver/config
+      NAS_ALTSERVER_LAN: ${NAS_ALTSERVER_LAN:-}
+      NAS_ALTSERVER_INTERFACE: ${NAS_ALTSERVER_INTERFACE:-}
+    tmpfs:
+      - /run
+    volumes:
+      - ./data/signing:/var/lib/altserver
+      - ./data/mux:/mux
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        mkdir -p /run/dbus /run/avahi-daemon
+        dbus-daemon --system --fork --nopidfile
+        if [ -n "$$NAS_ALTSERVER_LAN" ]; then
+          # Avoid competing with the host Avahi daemon for reverse DNS.
+          printf '%s\n' '[server]' "allow-interfaces=$${NAS_ALTSERVER_INTERFACE:?Set NAS_ALTSERVER_INTERFACE}" 'use-ipv6=no' '[publish]' 'publish-addresses=no' > /run/avahi-daemon.conf
+          avahi-daemon --daemonize --no-drop-root --no-chroot --file=/run/avahi-daemon.conf
+          avahi-publish -a -R altserver-nas.local "$${NAS_ALTSERVER_LAN%/*}" &
+        else
+          avahi-daemon --daemonize --no-drop-root --no-chroot
+        fi
+        exec AltServer

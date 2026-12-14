@@ -1,0 +1,15 @@
+services:
+  netmuxd:
+    command:
+      - --socket-path
+      - /mux/usbmuxd
+      - --plist-storage
+      - /var/lib/lockdown
+    device_cgroup_rules:
+      - 'c 189:* rwm'
+    volumes:
+      - type: bind
+        source: /dev/bus/usb
+        target: /dev/bus/usb
+        bind:
+          create_host_path: false

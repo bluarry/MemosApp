@@ -1,0 +1,139 @@
+name: Build NAS AltServer images
+
+on:
+  push:
+    branches: [main, 'codex/nas-altserver-images']
+    paths:
+      - 'nas-altserver/**'
+      - '.github/workflows/build-nas-altserver-images.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: nas-altserver-images
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    env:
+      IMAGE_ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set registry prefix
+        run: printf 'NAS_ALTSERVER_IMAGE_BASE=ghcr.io/%s\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Build images
+        run: |
+          for target in netmuxd altserver; do
+            docker buildx build --load --platform "linux/$IMAGE_ARCH" --target "$target" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$NAS_ALTSERVER_IMAGE_BASE-$target:latest" nas-altserver
+          done
+
+      - name: Test loopback relay with a delayed WebSocket and HTTP 502
+        run: |
+          docker run --rm --network none -i -w /usr/local/lib/altserver \
+            "$NAS_ALTSERVER_IMAGE_BASE-altserver:latest" python3 - < nas-altserver/test_relay.py
+
+      - name: Check netmuxd startup without AVX
+        if: matrix.arch == 'amd64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+          docker run -d --name netmuxd-no-avx \
+            -v /usr/bin/qemu-x86_64-static:/usr/bin/qemu-x86_64-static:ro \
+            --entrypoint /usr/bin/qemu-x86_64-static "$NAS_ALTSERVER_IMAGE_BASE-netmuxd:latest" \
+            -cpu Nehalem /usr/local/bin/netmuxd --disable-usb --socket-path /tmp/usbmuxd --plist-storage /tmp
+          trap 'docker logs netmuxd-no-avx; docker rm -f netmuxd-no-avx' EXIT
+          for attempt in {1..15}; do
+            if docker exec netmuxd-no-avx test -S /tmp/usbmuxd; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Start the Wi-Fi configuration
+        working-directory: nas-altserver
+        run: |
+          export NAS_ALTSERVER_INTERFACE="$(ip -4 route show default | awk 'NR==1 {print $5}')"
+          export NAS_ALTSERVER_LAN="$(ip -4 -o addr show dev "$NAS_ALTSERVER_INTERFACE" | awk 'NR==1 {print $4}')"
+          docker compose up -d --pull never --wait --wait-timeout 30
+          docker compose logs netmuxd | grep -F "mDNS interface ${NAS_ALTSERVER_LAN%/*}, device subnet"
+          for attempt in {1..10}; do
+            if docker compose exec -T altserver avahi-daemon --check; then
+              docker compose exec -T altserver idevice_id -n
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Print container logs on failure
+        if: failure()
+        working-directory: nas-altserver
+        run: docker compose logs
+
+      - name: Export both images for offline use
+        run: |
+          docker image save "$NAS_ALTSERVER_IMAGE_BASE-netmuxd:latest" \
+            "$NAS_ALTSERVER_IMAGE_BASE-altserver:latest" | gzip -1 > "nas-altserver-linux-$IMAGE_ARCH.tar.gz"
+
+      - name: Upload offline images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nas-altserver-linux-${{ matrix.arch }}
+          path: nas-altserver-linux-${{ matrix.arch }}.tar.gz
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish architecture-specific images
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in netmuxd altserver; do
+            image="$NAS_ALTSERVER_IMAGE_BASE-$target"
+            docker tag "$image:latest" "$image:$GITHUB_SHA-$IMAGE_ARCH"
+            docker push "$image:$GITHUB_SHA-$IMAGE_ARCH"
+          done
+
+  publish:
+    name: Publish multi-platform tags
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Publish and inspect manifests
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for target in netmuxd altserver; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}-$target"
+            docker buildx imagetools create --tag "$image:latest" --tag "$image:$GITHUB_SHA" \
+              "$image:$GITHUB_SHA-amd64" "$image:$GITHUB_SHA-arm64"
+            docker buildx imagetools inspect "$image:$GITHUB_SHA"
+          done
