@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:intl/intl.dart';
 import 'package:mime/mime.dart';
 import 'package:uuid/uuid.dart';
@@ -76,13 +77,18 @@ class NotebookBackup {
   }
 
   static Future<int> restore(Notebook book, File zip) async {
-    if (book.scope != Notebook.local) {
-      throw StateError('Local notebook required');
-    }
     if (await zip.length() > _maxBytes) {
       throw const FormatException('backup-size');
     }
-    final archive = ZipDecoder().decodeBytes(await zip.readAsBytes());
+    return restoreBytes(book, await zip.readAsBytes());
+  }
+
+  static Future<int> restoreBytes(Notebook book, Uint8List bytes) async {
+    if (book.scope != Notebook.local) {
+      throw StateError('Local notebook required');
+    }
+    if (bytes.length > _maxBytes) throw const FormatException('backup-size');
+    final archive = ZipDecoder().decodeBytes(bytes);
     final entries = <String, ArchiveFile>{};
     var size = 0;
     for (final entry in archive.files.where((item) => item.isFile)) {
@@ -102,7 +108,7 @@ class NotebookBackup {
       }
     }
     final attached = <String, List<Attachment>>{};
-    final written = <File>[];
+    final written = <String>[];
     try {
       final existing = book.memos.map((memo) => memo.id).toSet();
       for (final row in (manifest['attachments'] as List).cast<Json>()) {
@@ -122,8 +128,12 @@ class NotebookBackup {
           throw const FormatException();
         }
         final path = _uuid.v4();
-        written.add(book.file(path));
-        await written.last.writeAsBytes(data, flush: true);
+        written.add(path);
+        if (kIsWeb) {
+          await book.writeFile(path, Uint8List.fromList(data));
+        } else {
+          await book.file(path).writeAsBytes(data, flush: true);
+        }
         (attached[id] ??= []).add(
           Attachment(
             id: row['id'] as String,
@@ -159,8 +169,13 @@ class NotebookBackup {
       if (attached.isNotEmpty) throw const FormatException();
       return await book.restore(restored);
     } catch (_) {
-      for (final file in written) {
-        if (await file.exists()) await file.delete();
+      for (final id in written) {
+        if (kIsWeb) {
+          await book.deleteFile(id);
+        } else {
+          final file = book.file(id);
+          if (await file.exists()) await file.delete();
+        }
       }
       rethrow;
     }

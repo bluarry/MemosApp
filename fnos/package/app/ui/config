@@ -1,0 +1,14 @@
+{
+  ".url": {
+    "moememos.main": {
+      "title": "Moe Memos",
+      "icon": "images/icon_{0}.png",
+      "type": "iframe",
+      "protocol": "",
+      "gatewayPrefix": "/app/moememos",
+      "gatewaySocket": "app.sock",
+      "url": "/app/moememos/",
+      "allUsers": true
+    }
+  }
+}

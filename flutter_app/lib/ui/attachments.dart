@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:path/path.dart' as p;
@@ -37,7 +38,7 @@ Future<void> viewPickedAttachment(
   MaterialPageRoute(
     builder: (_) => _Viewer(
       file: Attachment(id: file.path, name: file.name, type: ''),
-      load: File(file.path).readAsBytes,
+      load: file.read,
     ),
   ),
 );
@@ -158,7 +159,8 @@ class _AttachmentThumbnailState extends State<AttachmentThumbnail> {
   Widget build(BuildContext context) {
     const broken = Icon(Icons.broken_image_outlined);
     final file = widget.file;
-    if (file.path case final path? when widget.book.file(path).existsSync()) {
+    if (file.path case final path?
+        when !kIsWeb && widget.book.file(path).existsSync()) {
       return _tile(
         Image.file(
           widget.book.file(path),
@@ -404,11 +406,12 @@ class _ViewerState extends State<_Viewer> {
                 : '${(bytes.length / 1024).toStringAsFixed(1)} KB',
           ),
           const SizedBox(height: 24),
-          FilledButton.icon(
-            icon: const Icon(Icons.open_in_new_rounded),
-            onPressed: _busy ? null : () => _open(bytes),
-            label: Text(tr(context, '用系统打开', 'Open with system')),
-          ),
+          if (!kIsWeb)
+            FilledButton.icon(
+              icon: const Icon(Icons.open_in_new_rounded),
+              onPressed: _busy ? null : () => _open(bytes),
+              label: Text(tr(context, '用系统打开', 'Open with system')),
+            ),
         ],
       ),
     ),

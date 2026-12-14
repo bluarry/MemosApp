@@ -1,0 +1,52 @@
+name: Build fnOS FPK
+
+on:
+  push:
+    branches: [codex/fnos-fpk]
+    paths:
+      - 'flutter_app/**'
+      - 'fnos/**'
+      - '.github/workflows/build-fnos-fpk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fpk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Install verified fnpack
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 \
+            https://static2.fnnas.com/fnpack/fnpack-1.2.3-linux-amd64 -o "$RUNNER_TEMP/fnpack"
+          printf '%s  %s\n' 54b97fa7b70968c4d05c79840f5daeff508957d0bb2062fdb0376d00d9615c93 "$RUNNER_TEMP/fnpack" | sha256sum -c -
+          chmod 0755 "$RUNNER_TEMP/fnpack"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Analyze and test Flutter
+        working-directory: flutter_app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Build x86 and ARM packages
+        run: |
+          go test fnos/server/main.go fnos/server/main_test.go
+          bash fnos/build-fpk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoeMemos-fnOS
+          path: |
+            fnos/dist/*.fpk
+            fnos/dist/SHA256SUMS.txt
+          if-no-files-found: error
