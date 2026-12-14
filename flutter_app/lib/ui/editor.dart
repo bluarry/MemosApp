@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../data/memo.dart';
@@ -158,7 +159,10 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
 
   Future<void> _attach() async {
     try {
-      final result = await FilePicker.platform.pickFiles(allowMultiple: true);
+      final result = await FilePicker.platform.pickFiles(
+        allowMultiple: true,
+        withData: kIsWeb,
+      );
       if (!mounted || result == null) return;
       if (result.files.any((file) => file.size > Notebook.maxAttachmentBytes)) {
         notice(
@@ -175,10 +179,14 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
           result.files
               .where(
                 (file) =>
-                    file.path != null &&
+                    (kIsWeb ? file.bytes != null : file.path != null) &&
                     file.size <= Notebook.maxAttachmentBytes,
               )
-              .map((file) => PickedAttachment(file.name, file.path!)),
+              .map(
+                (file) => kIsWeb
+                    ? PickedAttachment(file.name, '', bytes: file.bytes)
+                    : PickedAttachment(file.name, file.path!),
+              ),
         ),
       );
       _scheduleAutosave();

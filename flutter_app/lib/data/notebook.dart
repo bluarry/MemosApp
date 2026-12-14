@@ -5,18 +5,30 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' as http;
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 import 'package:uuid/uuid.dart';
 
 import 'memo.dart';
 import 'memos_api.dart';
 
 class PickedAttachment {
-  const PickedAttachment(this.name, this.path);
+  const PickedAttachment(this.name, this.path, {this.bytes});
   final String name, path;
+  final Uint8List? bytes;
+
+  Future<Uint8List> read() async {
+    final data = bytes;
+    if (data != null) return data;
+    if (await File(path).length() > Notebook.maxAttachmentBytes) {
+      throw const FormatException('attachment-size');
+    }
+    return File(path).readAsBytes();
+  }
 }
 
 enum NotebookTab {
@@ -47,17 +59,19 @@ class NotebookPreferences {
 }
 
 class Notebook extends ChangeNotifier {
-  Notebook._(this._db, this.directory);
+  Notebook._(this._db, this._directory);
 
   static const local = 'local';
   static const _navigationTabsKey = 'navigationTabs';
   static const _secrets = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
   );
+  static final _browserTokens = <String, String>{};
   static const _uuid = Uuid();
   static const maxAttachmentBytes = 24 * 1024 * 1024;
   final Database _db;
-  final Directory directory;
+  final Directory? _directory;
+  Directory get directory => _directory!;
   String _scope = local;
   String get scope => _scope;
   List<NotebookTab> _navigationTabs = NotebookTab.values;
@@ -103,24 +117,53 @@ class Notebook extends ChangeNotifier {
   }
 
   static Future<Notebook> open() async {
-    final support = await _supportDirectory();
-    final directory = await Directory(
-      p.join(support.path, 'attachments'),
-    ).create(recursive: true);
-    final db = await openDatabase(
-      p.join(support.path, 'notebook.db'),
-      version: 1,
-      onCreate: (db, _) async {
-        await db.execute(
-          'CREATE TABLE memos (scope TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(scope, id))',
-        );
-        await db.execute(
-          'CREATE TABLE accounts (id TEXT PRIMARY KEY, data TEXT NOT NULL)',
-        );
-        await db.execute(
-          'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
-        );
-      },
+    Directory? directory;
+    final DatabaseFactory factory;
+    final String dbPath;
+    if (kIsWeb) {
+      factory = databaseFactoryFfiWeb;
+      var user = 'local';
+      if (const bool.fromEnvironment('FNOS_GATEWAY')) {
+        final response = await http.get(Uri.base.resolve('session.json'));
+        if (response.statusCode != 200) {
+          throw const FormatException('fnos-session');
+        }
+        final id = (jsonDecode(response.body) as Json)['user'] as String;
+        if (!RegExp(r'^[0-9]{1,32}$').hasMatch(id)) {
+          throw const FormatException('fnos-session');
+        }
+        user = id;
+      }
+      dbPath = 'moe-memos-$user.db';
+    } else {
+      factory = databaseFactory;
+      final support = await _supportDirectory();
+      directory = await Directory(
+        p.join(support.path, 'attachments'),
+      ).create(recursive: true);
+      dbPath = p.join(support.path, 'notebook.db');
+    }
+    final db = await factory.openDatabase(
+      dbPath,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute(
+            'CREATE TABLE memos (scope TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(scope, id))',
+          );
+          await db.execute(
+            'CREATE TABLE accounts (id TEXT PRIMARY KEY, data TEXT NOT NULL)',
+          );
+          await db.execute(
+            'CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)',
+          );
+          if (kIsWeb) {
+            await db.execute(
+              'CREATE TABLE files (id TEXT PRIMARY KEY, bytes BLOB NOT NULL)',
+            );
+          }
+        },
+      ),
     );
     final notebook = Notebook._(db, directory);
     final settings = await db.query(
@@ -144,6 +187,27 @@ class Notebook extends ChangeNotifier {
     });
     unawaited(notebook.sync());
     return notebook;
+  }
+
+  String _browserKey(String key) => jsonEncode([_db.path, key]);
+
+  Future<String?> _readSecret(String key) async =>
+      kIsWeb ? _browserTokens[_browserKey(key)] : await _secrets.read(key: key);
+
+  Future<void> _writeSecret(String key, String value) async {
+    if (kIsWeb) {
+      _browserTokens[_browserKey(key)] = value;
+    } else {
+      await _secrets.write(key: key, value: value);
+    }
+  }
+
+  Future<void> _deleteSecret(String key) async {
+    if (kIsWeb) {
+      _browserTokens.remove(_browserKey(key));
+    } else {
+      await _secrets.delete(key: key);
+    }
   }
 
   Future<T> _serial<T>(Future<T> Function() action) {
@@ -175,7 +239,7 @@ class Notebook extends ChangeNotifier {
 
   Future<void> _activate(String scope) async {
     final account = accounts.where((item) => item.id == scope).firstOrNull;
-    final token = account == null ? null : await _secrets.read(key: account.id);
+    final token = account == null ? null : await _readSecret(account.id);
     final certificate = account == null
         ? null
         : await _readCertificate(account.id);
@@ -215,7 +279,7 @@ class Notebook extends ChangeNotifier {
   }
 
   Future<ClientCertificate?> _readCertificate(String id) async {
-    final raw = await _secrets.read(key: 'certificate:$id');
+    final raw = await _readSecret('certificate:$id');
     return raw == null
         ? null
         : ClientCertificate.fromJson(jsonDecode(raw) as Json);
@@ -287,7 +351,7 @@ class Notebook extends ChangeNotifier {
     bool removeCertificate = false,
   }) async {
     final accessToken = token.isEmpty && existing != null
-        ? await _secrets.read(key: existing.id) ?? ''
+        ? await _readSecret(existing.id) ?? ''
         : token;
     if (accessToken.isEmpty) throw const MemosException(401);
     final identity = removeCertificate
@@ -314,14 +378,14 @@ class Notebook extends ChangeNotifier {
       verified.api,
     );
     await _serial(() async {
-      await _secrets.write(key: account.id, value: accessToken);
+      await _writeSecret(account.id, accessToken);
       if (identity != null) {
-        await _secrets.write(
-          key: 'certificate:${account.id}',
-          value: jsonEncode(identity.toJson()),
+        await _writeSecret(
+          'certificate:${account.id}',
+          jsonEncode(identity.toJson()),
         );
       } else if (removeCertificate) {
-        await _secrets.delete(key: 'certificate:${account.id}');
+        await _deleteSecret('certificate:${account.id}');
       }
       await _db.insert('accounts', {
         'id': account.id,
@@ -337,8 +401,8 @@ class Notebook extends ChangeNotifier {
     await _serial(() async {
       final account = this.account;
       if (account == null) return;
-      await _secrets.delete(key: account.id);
-      await _secrets.delete(key: 'certificate:${account.id}');
+      await _deleteSecret(account.id);
+      await _deleteSecret('certificate:${account.id}');
       await _db.delete('accounts', where: 'id = ?', whereArgs: [account.id]);
       await _loadAccounts();
       await _activate(local);
@@ -363,6 +427,23 @@ class Notebook extends ChangeNotifier {
 
   File file(String path) => File(p.join(directory.path, path));
 
+  Future<void> writeFile(String id, Uint8List bytes) async {
+    if (!kIsWeb) {
+      await file(id).writeAsBytes(bytes, flush: true);
+      return;
+    }
+    await _db.insert('files', {'id': id, 'bytes': bytes});
+  }
+
+  Future<void> deleteFile(String id) async {
+    if (!kIsWeb) {
+      final local = file(id);
+      if (await local.exists()) await local.delete();
+      return;
+    }
+    await _db.delete('files', where: 'id = ?', whereArgs: [id]);
+  }
+
   Future<Memo> save(
     Memo? original,
     String content,
@@ -378,12 +459,12 @@ class Notebook extends ChangeNotifier {
       late final Memo memo;
       try {
         for (final item in added) {
-          final source = File(item.path);
-          if (await source.length() > maxAttachmentBytes) {
+          final bytes = await item.read();
+          if (bytes.length > maxAttachmentBytes) {
             throw const FormatException('attachment-size');
           }
           final id = _uuid.v4();
-          await source.copy(file(id).path);
+          await writeFile(id, bytes);
           imported.add(
             Attachment(
               id: id,
@@ -439,7 +520,7 @@ class Notebook extends ChangeNotifier {
         await _write(_db, memo);
       } catch (_) {
         for (final item in imported) {
-          await file(item.path!).delete();
+          await deleteFile(item.path!);
         }
         rethrow;
       }
@@ -590,7 +671,7 @@ class Notebook extends ChangeNotifier {
         final files = [...memo.attachments];
         for (var i = 0; i < files.length; i++) {
           if (files[i].remote != null) continue;
-          files[i] = await api.upload(files[i], directory);
+          files[i] = await api.upload(files[i], await download(files[i]));
           memo = memo.copyWith(attachments: [...files]);
           await _record(scope, memo, complete: false);
           if (api != _api) return;
@@ -683,9 +764,18 @@ class Notebook extends ChangeNotifier {
   Future<Uint8List> download(Attachment attachment) async {
     final api = _api;
     if (attachment.path case final path?) {
-      final local = file(path);
-      if (attachment.url == null || await local.exists()) {
-        return local.readAsBytes();
+      if (kIsWeb) {
+        final rows = await _db.query(
+          'files',
+          where: 'id = ?',
+          whereArgs: [path],
+        );
+        if (rows.isNotEmpty) return rows.single['bytes'] as Uint8List;
+      } else {
+        final local = file(path);
+        if (attachment.url == null || await local.exists()) {
+          return local.readAsBytes();
+        }
       }
     }
     if (api == null || api != _api || attachment.url == null) {

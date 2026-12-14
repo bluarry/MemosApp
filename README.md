@@ -1,5 +1,20 @@
 # Moe Memos
 
+## 飞牛 fnOS 版
+
+`codex/fnos-fpk` 分支把 Flutter 应用构建为 **飞牛应用中心可安装的 FPK**。安装后，从飞牛桌面打开 Moe Memos，即可在浏览器使用时间线、标签、归档、附件和 Memos 同步。
+
+| 文件 | 设备 |
+| --- | --- |
+| `MoeMemos-<版本>-fnos-x86.fpk` | Intel 或 AMD 的 x86_64 飞牛 |
+| `MoeMemos-<版本>-fnos-arm.fpk` | ARM64 飞牛 |
+
+在 GitHub Actions 的 **Build fnOS FPK** 成功记录中下载 **MoeMemos-fnOS**，解压后按 NAS 架构选择 FPK。在飞牛「应用中心 → 手动安装」上传，安装完成后点击桌面上的 Moe Memos 图标。 [查看构建记录](https://github.com/bluarry/MoeMemosAndroid/actions/workflows/build-fnos-fpk.yml?query=branch%3Acodex%2Ffnos-fpk)
+
+FPK 内含 Flutter Web 资源和静态 Go 服务，通过飞牛统一网关访问。应用的本地笔记、附件和设置保存在浏览器 IndexedDB，按飞牛账户分开。清理站点数据、更换浏览器或变更访问地址会影响本地笔记的可见性，可用应用内 ZIP 导出和导入迁移。跨设备同步需要连接 Memos 服务。
+
+[飞牛版接入、构建与排障](fnos/README.md)
+
 Moe Memos 是一款面向 Android 和 iOS 的随手记应用。可以把笔记保存在设备上，也可以连接自托管的 Memos 服务器，在多台设备间同步。
 
 [下载最新版](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [构建与发版说明](flutter_app/README.md) · [上游英文说明](https://github.com/mudkipme/MoeMemosAndroid#readme)

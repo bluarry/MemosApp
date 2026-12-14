@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
-import 'package:path/path.dart' as p;
 
 import 'memo.dart';
 
@@ -348,8 +347,7 @@ class MemosApi {
     );
   }
 
-  Future<Attachment> upload(Attachment attachment, Directory directory) async {
-    final file = File(p.join(directory.path, attachment.path!));
+  Future<Attachment> upload(Attachment attachment, Uint8List bytes) async {
     final dynamic result;
     if (legacy) {
       final request = http.MultipartRequest(
@@ -357,11 +355,7 @@ class MemosApi {
         base.resolve('${_prefix}resource/blob'),
       );
       request.files.add(
-        await http.MultipartFile.fromPath(
-          'file',
-          file.path,
-          filename: attachment.name,
-        ),
+        http.MultipartFile.fromBytes('file', bytes, filename: attachment.name),
       );
       final response = await _send(request);
       result = jsonDecode(utf8.decode(response.bodyBytes));
@@ -372,7 +366,7 @@ class MemosApi {
         body: {
           'filename': attachment.name,
           'type': attachment.type,
-          'content': base64Encode(await file.readAsBytes()),
+          'content': base64Encode(bytes),
         },
       );
     }

@@ -64,7 +64,21 @@ class _NotebookSettingsState extends State<NotebookSettings> {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['zip'],
+      withData: kIsWeb,
     );
+    if (kIsWeb) {
+      final bytes = result?.files.single.bytes;
+      if (bytes != null) {
+        final count = await NotebookBackup.restoreBytes(book, bytes);
+        if (mounted) {
+          notice(
+            context,
+            tr(context, '已导入 $count 条笔记', 'Imported $count memos'),
+          );
+        }
+      }
+      return;
+    }
     final path = result?.files.single.path;
     if (path == null) return;
     final count = await NotebookBackup.restore(book, File(path));
@@ -566,6 +580,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
   bool _showLocalSettings = false;
 
   bool get _isIosLocalServer =>
+      !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.iOS &&
       _isLocalHost(Uri.tryParse(_url.text.trim())?.host ?? '');
 
@@ -824,21 +839,22 @@ class _ConnectDialogState extends State<_ConnectDialog> {
                 ),
               ),
             const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: _busy ? null : _pickCertificate,
-              icon: const Icon(Icons.verified_user_outlined),
-              label: Text(
-                _certificate?.name ??
-                    (widget.existing != null && !_removeCertificate
-                        ? widget.book.certificateName
-                        : null) ??
-                    tr(
-                      context,
-                      '选择客户端证书（可选）',
-                      'Choose client certificate (optional)',
-                    ),
+            if (!kIsWeb)
+              TextButton.icon(
+                onPressed: _busy ? null : _pickCertificate,
+                icon: const Icon(Icons.verified_user_outlined),
+                label: Text(
+                  _certificate?.name ??
+                      (widget.existing != null && !_removeCertificate
+                          ? widget.book.certificateName
+                          : null) ??
+                      tr(
+                        context,
+                        '选择客户端证书（可选）',
+                        'Choose client certificate (optional)',
+                      ),
+                ),
               ),
-            ),
             if (_certificate != null)
               TextField(
                 controller: _certificatePassword,

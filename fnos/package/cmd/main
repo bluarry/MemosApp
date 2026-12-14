@@ -1,0 +1,61 @@
+#!/bin/bash
+set -eu
+
+app_dir="${TRIM_APPDEST:?}"
+state="${TRIM_PKGVAR:?}"
+binary="$app_dir/bin/moememos"
+socket="$app_dir/app.sock"
+pidfile="$state/service.pid"
+
+owns_process() {
+  local pid
+  [[ -f "$pidfile" ]] || return 1
+  read -r pid < "$pidfile" || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  [[ "$(readlink "/proc/$pid/exe")" == "$(readlink -f "$binary")" ]]
+}
+
+healthy() {
+  "$binary" -socket "$socket" -health >/dev/null 2>&1
+}
+
+case "${1:-}" in
+  status)
+    healthy || exit 3
+    ;;
+  start)
+    healthy && exit 0
+    if owns_process; then
+      echo "Moe Memos is running but its socket is unhealthy" >&2
+      exit 1
+    fi
+    if [[ -S "$socket" ]]; then rm -f -- "$socket"; fi
+    "$binary" -socket "$socket" -assets "$app_dir/web" >> "$state/service.log" 2>&1 </dev/null &
+    pid=$!
+    printf '%s\n' "$pid" > "$pidfile"
+    for ((attempt=0; attempt<20; attempt++)); do
+      healthy && exit 0
+      kill -0 "$pid" 2>/dev/null || break
+      sleep .25
+    done
+    echo "Moe Memos did not start. See $state/service.log" >&2
+    exit 1
+    ;;
+  stop)
+    if owns_process; then
+      read -r pid < "$pidfile"
+      kill -TERM "$pid"
+      for ((attempt=0; attempt<20; attempt++)); do
+        owns_process || break
+        sleep .25
+      done
+      if owns_process; then exit 1; fi
+    fi
+    healthy && exit 1
+    rm -f -- "$pidfile"
+    if [[ -S "$socket" ]]; then rm -f -- "$socket"; fi
+    ;;
+  *)
+    exit 1
+    ;;
+esac
