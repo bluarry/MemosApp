@@ -2,7 +2,7 @@ name: Build and release Flutter Moe Memos
 
 on:
   push:
-    branches: [main, 'codex/flutter-release-ci']
+    branches: [main]
     tags: ['v*']
     paths: ['flutter_app/**', '.github/workflows/build-flutter.yml']
   pull_request:

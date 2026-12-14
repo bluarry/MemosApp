@@ -2,7 +2,7 @@ name: Build NAS AltServer images
 
 on:
   push:
-    branches: [main, 'codex/nas-altserver-images']
+    branches: [main]
     paths:
       - 'nas-altserver/**'
       - '.github/workflows/build-nas-altserver-images.yml'

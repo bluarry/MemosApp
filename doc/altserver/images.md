@@ -13,7 +13,7 @@
 **选对 Compose 文件。** 两份配置都使用 Linux 主机网络，虚拟机需桥接到设备所在的家庭局域网。无需给虚拟机直通 USB。
 
 - [本文的 compose.yaml](./compose.yaml) 启动三个服务，适用于需要中转的环境。按[部署步骤](./README.md#setup)配置网卡和地址。
-- [镜像分支上的通用配置](https://github.com/bluarry/MoeMemosAndroid/blob/codex/nas-altserver-images/nas-altserver/compose.yaml) 默认只启动前两个服务。两份配置都支持在同目录的 `.env` 设置 `NAS_ALTSERVER_LAN` 和 `NAS_ALTSERVER_INTERFACE`。
+- [仓库的通用配置](../../nas-altserver/compose.yaml) 默认只启动前两个服务。两份配置都支持在同目录的 `.env` 设置 `NAS_ALTSERVER_LAN` 和 `NAS_ALTSERVER_INTERFACE`。
 
 ## 2. 在 NAS 上启动
 
@@ -82,15 +82,15 @@ docker compose exec -T altserver sh -c 'for id in $(idevice_id -n); do timeout 8
 
 ## 4. 镜像如何构建和发布
 
-构建源码在 [codex/nas-altserver-images 分支](https://github.com/bluarry/MoeMemosAndroid/tree/codex/nas-altserver-images/nas-altserver)。当前 `main` 没有这套构建文件。在镜像分支推送 `nas-altserver/**` 或[镜像工作流](https://github.com/bluarry/MoeMemosAndroid/blob/codex/nas-altserver-images/.github/workflows/build-nas-altserver-images.yml)的修改会触发 **Build NAS AltServer images**。仅推送 Flutter 版本标签不会重建镜像。
+构建源码位于 [`nas-altserver/`](../../nas-altserver/)。将该目录或[镜像工作流](../../.github/workflows/build-nas-altserver-images.yml)的修改推送到 `main` 会触发 **Build NAS AltServer images**。仅推送 Flutter 版本标签不会重建镜像。
 
-1. [Dockerfile](https://github.com/bluarry/MoeMemosAndroid/blob/codex/nas-altserver-images/nas-altserver/Dockerfile) 使用 Debian trixie 基础镜像，APT 安装步骤使用阿里云源。`netmuxd` 从 v0.4.4 源码编译并应用[局域网补丁](https://github.com/bluarry/MoeMemosAndroid/blob/codex/nas-altserver-images/nas-altserver/netmuxd-lan.patch)，amd64 使用通用 x86-64 指令集。`altserver` 下载 `ng-2026-11-05` 对应架构的二进制并校验 SHA-256，附带 Avahi、设备诊断工具和中转脚本。
+1. [Dockerfile](../../nas-altserver/Dockerfile) 使用 Debian trixie 基础镜像，APT 安装步骤使用阿里云源。`netmuxd` 从 v0.4.4 源码编译并应用[局域网补丁](../../nas-altserver/netmuxd-lan.patch)，amd64 使用通用 x86-64 指令集。`altserver` 下载 `ng-2026-11-05` 对应架构的二进制并校验 SHA-256，附带 Avahi、设备诊断工具和中转脚本。
 2. GitHub Actions 分别构建 `linux/amd64` 和 `linux/arm64`，测试中转延迟和 HTTP 502、启动通用 Wi-Fi 配置，并在 amd64 额外模拟无 AVX 的 CPU。CI 不连接真实设备。
 3. 每种架构导出离线包并推送 `<完整提交 SHA>-amd64` 或 `<完整提交 SHA>-arm64`。两边成功后，发布任务合并成 `latest` 和 `<完整提交 SHA>` 两个多架构标签。两个镜像共用 `NAS_ALTSERVER_TAG`，镜像名前缀由 `NAS_ALTSERVER_IMAGE_BASE` 控制，默认值为 `ghcr.io/bluarry/moememosandroid`。
 
 ### 可选　只在本机试构建
 
-在已检出镜像分支的 Linux 仓库根目录执行，需要 Docker Buildx 和外网。选用独立的本地标签，避免覆盖部署中的 `latest`。以下命令仅构建和检查，不推送 GHCR，也不启动服务。
+在 Linux 的仓库根目录执行，需要 Docker Buildx 和外网。选用独立的本地标签，避免覆盖部署中的 `latest`。以下命令用于本地构建和检查。
 
 ~~~sh
 (

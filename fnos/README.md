@@ -30,7 +30,7 @@ sha256sum -c SHA256SUMS.txt
 
 ## GitHub Actions
 
-推送到 `codex/fnos-fpk` 时，变更 Flutter、FPK 或工作流文件都会自动运行。工作流校验官方 fnpack 下载，运行 Flutter 分析和测试，打包 x86 与 ARM64，并将两个 FPK 和 `SHA256SUMS.txt` 上传到 **MoeMemos-fnOS**。可在已有运行记录中手动重新运行。工作流进入默认分支后，GitHub 也会提供 **Run workflow** 入口。 [工作流源码](../.github/workflows/build-fnos-fpk.yml)
+Flutter、FPK 或工作流文件的变更推送到 `main` 时会自动构建，也可在 **Actions → Build fnOS FPK → Run workflow** 手动触发。工作流校验官方 fnpack 下载，运行 Flutter 分析和测试，打包 x86 与 ARM64，并将两个 FPK 和 `SHA256SUMS.txt` 上传到 **MoeMemos-fnOS**。 [工作流源码](../.github/workflows/build-fnos-fpk.yml)
 
 ## 排查
 

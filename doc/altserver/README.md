@@ -88,7 +88,7 @@ test -d ./data/pairing &&
 
 ### 可选的 USB 直连配对
 
-如果 NAS 或虚拟机可以直接接 USB，可改用此方法。先将 [compose.usb.yaml](https://github.com/bluarry/MoeMemosAndroid/blob/codex/nas-altserver-images/nas-altserver/compose.usb.yaml) 放在同一目录。将 `你的设备UDID` 换成第一条查询命令返回的值。设备弹出「信任」时点确认，必要时重跑 `pair`，直到 `validate` 成功。
+如果 NAS 或虚拟机可以直接接 USB，可改用此方法。先将 [compose.usb.yaml](../../nas-altserver/compose.usb.yaml) 放在同一目录。将 `你的设备UDID` 换成第一条查询命令返回的值。设备弹出「信任」时点确认，必要时重跑 `pair`，直到 `validate` 成功。
 
 ~~~sh
 docker compose -f compose.yaml -f compose.usb.yaml up -d --pull never
