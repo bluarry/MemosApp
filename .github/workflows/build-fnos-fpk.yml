@@ -8,6 +8,7 @@ on:
       - 'fnos/**'
       - '.github/workflows/build-fnos-fpk.yml'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

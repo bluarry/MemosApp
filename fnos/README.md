@@ -4,7 +4,7 @@
 
 ## 安装和使用
 
-1. 从 GitHub Actions 的 **MoeMemos-fnOS** 构建产物下载 ZIP。用 `sha256sum -c SHA256SUMS.txt` 校验解压后的文件。
+1. 从 GitHub Releases 下载 FPK 和 `SHA256SUMS.txt`。也可以从 GitHub Actions 的 **MoeMemos-fnOS** 构建产物下载 ZIP。用 `sha256sum --ignore-missing -c SHA256SUMS.txt` 校验已下载的安装包。 [正式版下载](https://github.com/bluarry/MoeMemosAndroid/releases/latest)
 2. 飞牛应用中心选择「手动安装」，上传 NAS 架构对应的 `-fnos-x86.fpk` 或 `-fnos-arm.fpk`。确认来源为你自己的构建，再完成第三方应用安装。
 3. 从飞牛桌面打开 **Moe Memos**。可直接新建本地笔记，或在「设置 → 连接 Memos 服务器」填入自己的 Memos 地址和访问令牌。
 
@@ -31,6 +31,8 @@ sha256sum -c SHA256SUMS.txt
 ## GitHub Actions
 
 Flutter、FPK 或工作流文件的变更推送到 `main` 时会自动构建，也可在 **Actions → Build fnOS FPK → Run workflow** 手动触发。工作流校验官方 fnpack 下载，运行 Flutter 分析和测试，打包 x86 与 ARM64，并将两个 FPK 和 `SHA256SUMS.txt` 上传到 **MoeMemos-fnOS**。 [工作流源码](../.github/workflows/build-fnos-fpk.yml)
+
+推送与 `flutter_app/pubspec.yaml` 一致的正式版本标签（例如 `v1.0.9`）时，发版工作流会构建同一标签的 FPK，并与 APK、IPA、DEB 一起上传到同一个 GitHub Release。 [发版工作流](../.github/workflows/build-flutter.yml)
 
 ## 排查
 

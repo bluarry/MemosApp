@@ -9,7 +9,7 @@
 | `MoeMemos-<版本>-fnos-x86.fpk` | Intel 或 AMD 的 x86_64 飞牛 |
 | `MoeMemos-<版本>-fnos-arm.fpk` | ARM64 飞牛 |
 
-在 GitHub Actions 的 **Build fnOS FPK** 成功记录中下载 **MoeMemos-fnOS**，解压后按 NAS 架构选择 FPK。在飞牛「应用中心 → 手动安装」上传，安装完成后点击桌面上的 Moe Memos 图标。 [查看主干构建记录](https://github.com/bluarry/MoeMemosAndroid/actions/workflows/build-fnos-fpk.yml?query=branch%3Amain)
+在 GitHub Releases 按 NAS 架构下载 FPK，然后在飞牛「应用中心 → 手动安装」上传。安装完成后点击桌面上的 Moe Memos 图标。主干的测试构建可在 Actions 的 **MoeMemos-fnOS** 产物中下载。 [正式版下载](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [主干构建](https://github.com/bluarry/MoeMemosAndroid/actions/workflows/build-fnos-fpk.yml?query=branch%3Amain)
 
 FPK 内含 Flutter Web 资源和静态 Go 服务，通过飞牛统一网关访问。应用的本地笔记、附件和设置保存在浏览器 IndexedDB，按飞牛账户分开。清理站点数据、更换浏览器或变更访问地址会影响本地笔记的可见性，可用应用内 ZIP 导出和导入迁移。跨设备同步需要连接 Memos 服务。
 
