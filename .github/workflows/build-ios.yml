@@ -2,11 +2,6 @@ name: Build iOS packages
 
 on:
   workflow_call:
-    inputs:
-      source_ref:
-        description: Existing tag to build with the current packaging tools
-        type: string
-        default: ''
 
 permissions:
   contents: read
@@ -17,14 +12,6 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.source_ref || github.sha }}
-      - uses: actions/checkout@v4
-        if: ${{ inputs.source_ref != '' }}
-        with:
-          ref: ${{ github.sha }}
-          path: ci-packaging
-          sparse-checkout: flutter_app/tool
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.50.3'
@@ -35,8 +22,6 @@ jobs:
           flutter pub get --enforce-lockfile
           flutter build ios --release --no-codesign --no-pub
       - name: Prepare unsigned and signed app bundles
-        env:
-          DEB_TOOL: ${{ inputs.source_ref != '' && 'ci-packaging/flutter_app/tool/package-ios-deb.sh' || 'flutter_app/tool/package-ios-deb.sh' }}
         run: |
           set -euo pipefail
           app_dir=flutter_app/build/ios/iphoneos
@@ -51,7 +36,7 @@ jobs:
           trap 'rm -rf -- "$stage"' EXIT
           out=flutter_app/build/ios/ci
           mkdir -p "$out"
-          bash "$DEB_TOOL" --prepare "$app" "$stage"
+          bash flutter_app/tool/package-ios-deb.sh --prepare "$app" "$stage"
           version="$(awk '/^version:/ { print $2 }' flutter_app/pubspec.yaml)"
           printf '%s\n' "${version%%+*}" > "$stage/version"
 
