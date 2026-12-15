@@ -2,7 +2,7 @@
 
 [镜像构建与用法](./images.md) · [运维与新增设备](./operations.md) · [Compose 模板](./compose.yaml)
 
-使用 Windows 先安装 AltStore Classic 和 Moe Memos，再让家里常开的 NAS 接手无线续签。整个流程使用传统局域网 AltServer，无需 LocalDevVPN。免费 Apple 账户的安装描述文件有效期为 7 天。
+使用 Windows 先安装 AltStore Classic 和 Memos，再让家里常开的 NAS 接手无线续签。整个流程使用传统局域网 AltServer，无需 LocalDevVPN。免费 Apple 账户的安装描述文件有效期为 7 天。
 
 [AltServer 连接条件](https://faq.altstore.io/altstore-classic/altserver) · [Apple 免费账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account)
 
@@ -10,12 +10,12 @@
 
 1. 按官方指南安装 Microsoft Store 版 iTunes。下载 Windows 版 AltServer，解压 AltInstaller.zip 后运行 Setup.exe。用数据线连接并解锁 iPhone，在手机上信任电脑。在 iTunes 的设备摘要里开启 **通过 Wi-Fi 与此 iPhone 同步**，点「应用」。 [AltServer for Windows 官方下载](https://cdn.altstore.io/file/altstore/altinstaller.zip)
 2. 从 Windows 托盘选择 **AltServer → Install AltStore → 你的 iPhone**。用免费 Apple 账户完成安装。在手机上信任开发者，并按提示开启开发者模式。
-3. 在 iPhone 下载 Moe Memos IPA，从 **AltStore Classic → My Apps → ＋** 导入。打开 Moe Memos 确认可启动。
+3. 在 iPhone 下载 Memos IPA，从 **AltStore Classic → My Apps → ＋** 导入。打开 Memos 确认可启动。
 4. 保持数据线连接，在 AltStore 的 **My Apps → Refresh All** 验证一次有线续签。也可以在同一局域网内拔线测试 Windows 无线续签。如果拔线后 Windows 看不到设备，但设备侧的 Wi-Fi 同步已开启，可以直接进入第 2 节在 NAS 上配对并测试无线续签。
 
 点「应用」保存 Wi-Fi 同步设置后，iTunes 可能立即开始一轮同步。顶部若显示「正在同步」和「正在备份」，说明当前同步包含自动备份。备份位置取决于「自动备份」的选项，选中「本电脑」时会写入 Windows。AltStore 无线续签只需要 Wi-Fi 同步设置生效。如果 iTunes 已在同步，等进度结束再拔线，然后用 AltStore 的 Refresh All 验证。 [Apple 的 iTunes 备份说明](https://support.apple.com/zh-cn/guide/itunes/-itns3280/windows)
 
-[官方 Windows 安装指南](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) · [在最新发布页下载未签名 IPA](https://github.com/bluarry/MoeMemosAndroid/releases/latest)
+[官方 Windows 安装指南](https://faq.altstore.io/altstore-classic/how-to-install-altstore-windows) · [在最新发布页下载未签名 IPA](https://github.com/bluarry/MemosApp/releases/latest)
 
 <a id="setup"></a>
 ## 2. 在 NAS 部署三个服务
@@ -106,7 +106,7 @@ docker compose exec altserver idevice_id -n
 docker compose logs --since 5m --tail 100 netmuxd altserver
 ~~~
 
-Windows 已安装好的 AltStore 与 Moe Memos 可以直接用于验证。若容器能从局域网发现设备，但连接时报配对错误，先检查导入的两份文件是否来自同一台已信任的 Windows 主机。
+Windows 已安装好的 AltStore 与 Memos 可以直接用于验证。若容器能从局域网发现设备，但连接时报配对错误，先检查导入的两份文件是否来自同一台已信任的 Windows 主机。
 
 [netmuxd 配对记录与局域网发现](https://github.com/jkcoxson/netmuxd/blob/v0.4.4/src/pairing_file.rs) · [Windows 配对记录位置](https://imazing.com/documentation/iMazing-in-Enterprise-and-Institutional-Environments.pdf#page=6)
 
@@ -115,7 +115,7 @@ Windows 已安装好的 AltStore 与 Moe Memos 可以直接用于验证。若容
 - 在 iPhone 的 **AltStore → Settings** 开启 **Background Refresh**，同时允许 AltStore 使用 iOS 的「后台 App 刷新」和「本地网络」。
 - 保持 NAS 常开并让 Docker 开机启动。模板中的三个服务都有 `restart: unless-stopped`。暂停服务可执行 `docker compose stop`，保留 `./data/pairing` 和 `./data/signing` 以便恢复。
 - 手机接入家庭 Wi-Fi 时，由 **AltStore 在后台发起刷新，NAS 提供服务**。iOS 决定后台运行时机。等一天看到剩余天数下降后，再定期看是否自动回升。出门较久前可以手动刷新一次。
-- 发布新版 Moe Memos 时，可重新从 GitHub Releases 导入新版 IPA，也可再配置 AltStore Source 提供更新入口。续签会延长现有版本的有效期。
+- 发布新版 Memos 时，可重新从 GitHub Releases 导入新版 IPA，也可再配置 AltStore Source 提供更新入口。续签会延长现有版本的有效期。
 
 [后台刷新机制](https://faq.altstore.io/altstore-classic/your-altstore) · [新版 IPA 分发](https://faq.altstore.io/developers/updating-apps)
 
@@ -133,6 +133,6 @@ Windows 已安装好的 AltStore 与 Moe Memos 可以直接用于验证。若容
 | `set_fail_handler: 5: TLS handshake timed out` | 如果日志显示 `Anisette v3: provisioning` 后超时，检查 `docker compose logs --tail 30 altserver anisette-relay`。在 NAS 上执行 `curl -sS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18947/v3/client_info` 检查中转。HTTP 200 只代表这个接口可达，仍须在 iPad 上刷新确认。 |
 | `set_fail_handler: 22: The opening handshake timed out` | 确认使用本目录下含中转服务的 Compose 模板及配套镜像。中转日志出现 `Upstream WebSocket connected` 表示本次上游已连接，后续还需完成 Apple 认证和安装。 |
 | Apple 登录或签名报错 | 记录错误码和 iOS 版本，用 Windows 官方 AltServer 刷新一次作对照。社区版对 Apple 的认证和 iOS 签名变更比较敏感，部署成功只能证明服务启动，手机刷新成功才证明兼容。 |
-| 证书快过期，NAS 仍未跑通 | 用 Windows 官方 AltServer、USB 和原来的 Apple 账户刷新。如果 AltStore 已过期，可先用 Windows AltServer 原位重装 AltStore，再刷新 Moe Memos，避免先卸载 App 导致本地数据丢失。 |
+| 证书快过期，NAS 仍未跑通 | 用 Windows 官方 AltServer、USB 和原来的 Apple 账户刷新。如果 AltStore 已过期，可先用 Windows AltServer 原位重装 AltStore，再刷新 Memos，避免先卸载 App 导致本地数据丢失。 |
 
 [AltStore 官方故障排查](https://faq.altstore.io/altstore-classic/troubleshooting-guide)

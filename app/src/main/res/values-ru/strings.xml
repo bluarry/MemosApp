@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MoeMemos</string>
+    <string name="app_name">Memos</string>
     <string name="search">Поиск</string>
     <string name="back">Назад</string>
     <string name="memos">Memos</string>
@@ -20,7 +20,7 @@
     <string name="acknowledgements">Лицензии</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
     <string name="website">Веб-сайт</string>
-    <string name="about">О Moe Memos</string>
+    <string name="about">О Memos</string>
     <string name="add_account">Войти в систему</string>
     <string name="attachment">Вложение</string>
     <string name="account_selected">Выбрано</string>
@@ -53,10 +53,10 @@
     <string name="invalid_server">Недопустимый сервер.</string>
     <string name="access_token_invalid_relogin">Ваш токен доступа недействителен. Создайте токен доступа без срока действия и войдите снова.</string>
     <string name="sync_failed">Синхронизация не удалась</string>
-    <string name="memos_supported_versions">Moe Memos поддерживает только Memos %1$s и Memos %2$s–%3$s.</string>
+    <string name="memos_supported_versions">Memos поддерживает только Memos %1$s и Memos %2$s–%3$s.</string>
     <string name="unsupported_memos_version_title">Неподдерживаемая версия Memos</string>
-    <string name="memos_login_version_higher_warning">Ваша версия Memos выше версий, поддерживаемых Moe Memos. Возможны проблемы совместимости. Перед продолжением проверьте сайт Moe Memos.</string>
-    <string name="memos_sync_version_higher_warning">Ваша версия Memos выше версий, поддерживаемых Moe Memos. Принудительная синхронизация может повредить несинхронизированные данные. Перед продолжением проверьте сайт Moe Memos.</string>
+    <string name="memos_login_version_higher_warning">Ваша версия Memos выше версий, поддерживаемых Memos. Возможны проблемы совместимости. Перед продолжением проверьте сайт Memos.</string>
+    <string name="memos_sync_version_higher_warning">Ваша версия Memos выше версий, поддерживаемых Memos. Принудительная синхронизация может повредить несинхронизированные данные. Перед продолжением проверьте сайт Memos.</string>
     <string name="still_login">Все равно войти</string>
     <string name="still_sync">Все равно синхронизировать</string>
     <string name="pin">Закрепить</string>
@@ -102,8 +102,8 @@
     <!-- App lock strings -->
     <string name="security">Безопасность</string>
     <string name="app_lock">Блокировка приложения</string>
-    <string name="app_lock_summary">Требовать отпечаток пальца, распознавание лица или пароль устройства при открытии Moe Memos.</string>
-    <string name="app_lock_prompt_title">Разблокировать Moe Memos</string>
+    <string name="app_lock_summary">Требовать отпечаток пальца, распознавание лица или пароль устройства при открытии Memos.</string>
+    <string name="app_lock_prompt_title">Разблокировать Memos</string>
     <string name="app_lock_prompt_subtitle">Подтвердите, что это вы, чтобы продолжить.</string>
     <string name="app_lock_prompt_failed">Не удалось запустить системную аутентификацию.</string>
     <string name="app_lock_authentication_required">Для просмотра ваших memo требуется аутентификация.</string>

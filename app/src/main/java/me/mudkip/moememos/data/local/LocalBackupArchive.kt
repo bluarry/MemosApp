@@ -65,7 +65,7 @@ data class LocalBackupData(
     val ignoredFiles: Int = 0,
 )
 
-/** Plain ZIP/Markdown plus a Moe Memos manifest. No server API or database representation. */
+/** Plain ZIP/Markdown plus a Memos manifest. No server API or database representation. */
 object LocalBackupArchive {
     private const val MANIFEST = "manifest.json"
     private const val MAX_ENTRIES = 100_000
@@ -209,7 +209,7 @@ object LocalBackupArchive {
                 byBase[base] = LocalBackupMemo(id, name, date.toString(), date.toString(), "PRIVATE", false, false)
                 contents[name] = content
             }
-            require(byBase.isNotEmpty()) { "This ZIP is not a Moe Memos local backup" }
+            require(byBase.isNotEmpty()) { "This ZIP is not a Memos local backup" }
             val files = linkedMapOf<String, File>()
             val attachments = entries.mapNotNull { (name, entry) ->
                 val match = legacyAttachmentName.matchEntire(name) ?: return@mapNotNull null
@@ -227,7 +227,7 @@ object LocalBackupArchive {
     }
 
     private fun validateManifest(manifest: LocalBackupManifest) {
-        require(manifest.format == "moe-memos-local") { "This is not a Moe Memos local backup" }
+        require(manifest.format == "moe-memos-local") { "This is not a Memos local backup" }
         require(manifest.version == 1) { "Unsupported local backup version: ${manifest.version}" }
         Instant.parse(manifest.exportedAt)
         require(manifest.memos.size + manifest.attachments.size + 1 <= MAX_ENTRIES) { "Too many files in backup" }

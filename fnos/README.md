@@ -1,13 +1,13 @@
-# Moe Memos 飞牛 FPK
+# Memos 飞牛 FPK
 
 飞牛版复用 Flutter 的界面、SQLite 数据模型、附件和 Memos 同步。打包时把 Flutter Web、浏览器用的 SQLite WASM 和静态 Go 服务放进同一个 FPK。飞牛通过统一网关的 Unix Socket 提供桌面入口 `/app/moememos/`。网关部署要求参考飞牛 Native 示例，Manifest 声明 fnOS 版本至少为 `1.1.3100`。 [飞牛 Native 应用示例](https://developer.fnnas.com/docs/examples/native/)
 
 ## 安装和使用
 
-1. 从 GitHub Releases 下载 FPK 和 `SHA256SUMS.txt`。也可以从 GitHub Actions 的 **MoeMemos-fnOS** 构建产物下载 ZIP。用 `sha256sum --ignore-missing -c SHA256SUMS.txt` 校验已下载的安装包。 [正式版下载](https://github.com/bluarry/MoeMemosAndroid/releases/latest)
+1. 从 GitHub Releases 下载 FPK 和 `SHA256SUMS.txt`。也可以从 GitHub Actions 的 **MoeMemos-fnOS** 构建产物下载 ZIP。用 `sha256sum --ignore-missing -c SHA256SUMS.txt` 校验已下载的安装包。 [正式版下载](https://github.com/bluarry/MemosApp/releases/latest)
 2. 飞牛应用中心选择「手动安装」，上传 NAS 架构对应的 `-fnos-x86.fpk` 或 `-fnos-arm.fpk`。确认来源为你自己的构建，再完成第三方应用安装。
-3. 从飞牛桌面打开 **Moe Memos**。首次使用时填写 Memos 服务地址和访问令牌。需要把笔记保存在飞牛上的用户，可先在飞牛上部署 Memos，再填写该服务的地址。
-4. 手机上的 Moe Memos 也填写这个 Memos 地址，使用同一个 Memos 账号的访问令牌。可以给手机单独创建一枚令牌。令牌由各端各自配置，手机和网页同步的是同一账号的笔记与附件。
+3. 从飞牛桌面打开 **Memos**。首次使用时填写服务端地址和访问令牌。需要把笔记保存在飞牛上的用户，可先在飞牛上部署 Memos 服务端，再填写该服务的地址。
+4. 手机上的 **Memos** 也填写同一个服务端地址，使用同一账号的访问令牌。可以给手机单独创建一枚令牌。令牌由各端各自配置，手机和网页同步的是同一账号的笔记与附件。
 
 ### 数据和连接
 

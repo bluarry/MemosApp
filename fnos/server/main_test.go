@@ -10,7 +10,7 @@ import (
 
 func TestGatewayRoutes(t *testing.T) {
 	handler := webHandler(fstest.MapFS{
-		"index.html":    {Data: []byte("Moe Memos")},
+		"index.html":    {Data: []byte("Memos")},
 		"sqflite_sw.js": {Data: []byte("worker")},
 	}, &connectionStore{directory: t.TempDir()})
 	for _, tc := range []struct {
@@ -20,7 +20,7 @@ func TestGatewayRoutes(t *testing.T) {
 		body string
 	}{
 		{"/app/moememos", "", 307, "/app/moememos/"},
-		{"/app/moememos/", "", 200, "Moe Memos"},
+		{"/app/moememos/", "", 200, "Memos"},
 		{"/app/moememos/sqflite_sw.js", "", 200, "worker"},
 		{"/app/moememos/missing.js", "", 404, ""},
 		{"/app/moememos/session.json", "", 401, ""},

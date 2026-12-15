@@ -144,11 +144,11 @@ subprocess.run(["ssh", "-T", "-o", "StrictHostKeyChecking=yes", dest, cmd], inpu
 
 1. 在 Windows 托盘退出 AltServer，拔掉数据线。设备保持解锁，进「设置 → 无线局域网」关开一次，重新连家庭 Wi-Fi。暂时关掉 AltStore 设置里的 **Prefer Remote Server**（如有）。
 2. 在 NAS 重跑[第 1 节](#check)最后一行。应能读出新机型号，也能读到当前在线的老设备。若只见老设备，先看第 5 节。
-3. 在设备上重新打开 AltStore → **My Apps**，先点 AltStore 旁的剩余天数刷新。点 **＋** 选择已下载的 [Moe Memos Release IPA](https://github.com/bluarry/MoeMemosAndroid/releases)，安装后单独刷新它。检查两项有效期都回到约 7 天，且应用可打开。两项都正常后再试 **Refresh All**。
+3. 在设备上重新打开 AltStore → **My Apps**，先点 AltStore 旁的剩余天数刷新。点 **＋** 选择已下载的 [Memos Release IPA](https://github.com/bluarry/MemosApp/releases)，安装后单独刷新它。检查两项有效期都回到约 7 天，且应用可打开。两项都正常后再试 **Refresh All**。
 4. 每台设备分别开启 **AltStore → Settings → Background Refresh**、系统「设置 → 通用 → 后台 App 刷新」中的 AltStore，以及「设置 → 隐私与安全性 → 本地网络」中的 AltStore。保持虚拟机和 Docker 运行，定期回家连接 Wi-Fi。
 5. 免费账户按 7 天有效期管理。[后台刷新由 AltStore 发起](https://faq.altstore.io/altstore-classic/your-altstore)，时间取决于系统调度。记录手动刷新后的到期时间，之后几天不手动刷新，观察到期时间是否自行延后。若只剩 1～2 天或即将出远门，先手动刷新。AltStore 本身已过期打不开时，用原账号在 Windows 重新安装 AltStore，再刷新其他应用。
 
-**后台自动续签仍需按设备观察**。NAS 不需要定时任务，续签只延长当前版本的有效期，更新 Moe Memos 需另行导入新版 IPA。
+**后台自动续签仍需按设备观察**。NAS 不需要定时任务，续签只延长当前版本的有效期，更新 Memos 需另行导入新版 IPA。
 
 <a id="trouble"></a>
 ## 5. 刷新失败怎么查
@@ -173,9 +173,9 @@ curl -fsS --noproxy '*' -o /dev/null --max-time 30 -w 'HTTP %{http_code}\n' http
 | 日志有 `AltServer could not find the device` | 安装请求已到 NAS。核对新设备自己的 Wi-Fi 同步开关及配对文件。解锁重连 Wi-Fi，确认第 1 节能读出目标型号。仅看到广播还不足以证明配对成功。 |
 | 昨天能用，现在设备列表为空 | 先唤醒并解锁设备，再检查广播。确认同网段且记录有效后，仍未发现设备可在无安装任务时执行 `docker compose restart netmuxd`，等它恢复健康后复查。 |
 | `TLS handshake timed out` 或 `opening handshake` | 查看 `anisette-relay` 日志，检查系统时间、DNS 和到 `new.ani.sidestore.io` 的网络。上面第二条应返回 HTTP 200，这只表示该接口可达，仍要做真实刷新。 |
-| `Refresh All` 报 `request timeout` | 先分别点 AltStore 和 Moe Memos 旁的剩余天数，等前一个完成再点下一个。单个成功时先保留配对。 |
+| `Refresh All` 报 `request timeout` | 先分别点 AltStore 和 Memos 旁的剩余天数，等前一个完成再点下一个。单个成功时先保留配对。 |
 | `netmuxd` 循环重启，退出码 132 | 旧镜像曾与虚拟机 CPU 指令集不兼容。恢复本项目的通用 x86-64 构建，参考第 6 节。 |
-| 续签成功，Moe Memos 连不上 自托管的 Memos 服务器 | 这是另一项服务。单独检查 Moe Memos 的「本地网络」和「无线数据」权限，必要时关开权限后重试。 |
+| 续签成功，Memos 客户端连不上自托管服务器 | 单独检查 Memos 的「本地网络」和「无线数据」权限，必要时关开权限后重试。 |
 
 <a id="maintenance"></a>
 ## 6. 日常维护、备份和回退

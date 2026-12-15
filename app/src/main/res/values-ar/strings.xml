@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MoeMemos</string>
+    <string name="app_name">Memos</string>
     <string name="search">بحث</string>
     <string name="back">رجوع</string>
     <string name="memos">المذكرات</string>
@@ -21,7 +21,7 @@
     <string name="acknowledgements">شكر وتقدير</string>
     <string name="privacy_policy">سياسة الخصوصية</string>
     <string name="website">الموقع الإلكتروني</string>
-    <string name="about">حول Moe Memos</string>
+    <string name="about">حول Memos</string>
     <string name="add_account">إضافة حساب</string>
     <string name="attachment">مرفق</string>
     <string name="account_selected">محدد</string>
@@ -39,7 +39,7 @@
     <string name="change_certificate">تغيير الشهادة</string>
     <string name="remove_client_certificate">إزالة شهادة العميل</string>
     <string name="remove_client_certificate_title">إزالة شهادة العميل؟</string>
-    <string name="remove_client_certificate_message">لن يستخدم Moe Memos شهادة العميل المحددة بعد الآن.</string>
+    <string name="remove_client_certificate_message">لن يستخدم Memos شهادة العميل المحددة بعد الآن.</string>
     <string name="edit">تعديل</string>
     <string name="close">إغلاق</string>
     <string name="save_changes_title">حفظ التغييرات؟</string>
@@ -62,10 +62,10 @@
     <string name="invalid_server">الخادم غير صالح.</string>
     <string name="access_token_invalid_relogin">رمز الوصول غير صالح. يرجى إنشاء رمز وصول لا تنتهي صلاحيته ثم تسجيل الدخول مرة أخرى.</string>
     <string name="sync_failed">فشلت المزامنة</string>
-    <string name="memos_supported_versions">لا يدعم Moe Memos إلا Memos %1$s و Memos من %2$s إلى %3$s.</string>
+    <string name="memos_supported_versions">لا يدعم Memos إلا Memos %1$s و Memos من %2$s إلى %3$s.</string>
     <string name="unsupported_memos_version_title">إصدار Memos غير مدعوم</string>
-    <string name="memos_login_version_higher_warning">إصدار Memos لديك أحدث من الإصدارات التي يدعمها Moe Memos. قد تحدث مشكلات في التوافق. راجع موقع Moe Memos قبل المتابعة.</string>
-    <string name="memos_sync_version_higher_warning">إصدار Memos لديك أحدث من الإصدارات التي يدعمها Moe Memos. قد تؤدي المزامنة الإجبارية إلى إتلاف البيانات التي لم تتم مزامنتها. راجع موقع Moe Memos قبل المتابعة.</string>
+    <string name="memos_login_version_higher_warning">إصدار Memos لديك أحدث من الإصدارات التي يدعمها Memos. قد تحدث مشكلات في التوافق. راجع موقع Memos قبل المتابعة.</string>
+    <string name="memos_sync_version_higher_warning">إصدار Memos لديك أحدث من الإصدارات التي يدعمها Memos. قد تؤدي المزامنة الإجبارية إلى إتلاف البيانات التي لم تتم مزامنتها. راجع موقع Memos قبل المتابعة.</string>
     <string name="still_login">تسجيل الدخول على أي حال</string>
     <string name="still_sync">المزامنة على أي حال</string>
     <string name="pin">تثبيت</string>
@@ -108,7 +108,7 @@
     <string name="local_export_failed">تعذر تصدير البيانات المحلية</string>
     <string name="import_local_account">استيراد البيانات المحلية</string>
     <string name="restore_local_backup">استعادة</string>
-    <string name="local_backup_description">صدّر مذكراتك ومرفقاتك المحلية كنسخة احتياطية. واستعد ملف تصدير محليًا من Moe Memos، بما في ذلك ملفات التصدير القديمة، إلى الحساب المحلي على هذا الجهاز.</string>
+    <string name="local_backup_description">صدّر مذكراتك ومرفقاتك المحلية كنسخة احتياطية. واستعد ملف تصدير محليًا من Memos، بما في ذلك ملفات التصدير القديمة، إلى الحساب المحلي على هذا الجهاز.</string>
     <string name="local_backup_processing">جارٍ معالجة النسخة الاحتياطية المحلية…</string>
     <string name="local_backup_failed">تعذر إكمال عملية النسخ الاحتياطي المحلي</string>
     <string name="local_import_preview">المذكرات: %1$d\nالمرفقات: %2$d</string>
@@ -127,8 +127,8 @@
     <!-- App lock strings -->
     <string name="security">الأمان</string>
     <string name="app_lock">قفل التطبيق</string>
-    <string name="app_lock_summary">طلب بصمة الإصبع أو فتح القفل بالوجه أو كلمة مرور الجهاز عند فتح Moe Memos.</string>
-    <string name="app_lock_prompt_title">فتح قفل Moe Memos</string>
+    <string name="app_lock_summary">طلب بصمة الإصبع أو فتح القفل بالوجه أو كلمة مرور الجهاز عند فتح Memos.</string>
+    <string name="app_lock_prompt_title">فتح قفل Memos</string>
     <string name="app_lock_prompt_subtitle">أكّد هويتك للمتابعة.</string>
     <string name="app_lock_prompt_failed">تعذر بدء مصادقة النظام.</string>
     <string name="app_lock_authentication_required">المصادقة مطلوبة لعرض مذكراتك.</string>

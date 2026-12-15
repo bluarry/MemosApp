@@ -27,7 +27,7 @@ class NotebookConnectionSetup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Moe Memos')),
+    appBar: AppBar(title: const Text('Memos')),
     body: Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -497,8 +497,8 @@ class _NotebookSettingsState extends State<NotebookSettings> {
                       subtitle: Text(
                         tr(
                           context,
-                          '可导入原版 Moe Memos 本地备份',
-                          'Supports local backups from Moe Memos',
+                          '可导入旧版 Android 客户端的本地备份',
+                          'Supports local backups from the original Android client',
                         ),
                       ),
                       onTap: _busy ? null : _restore,
@@ -681,8 +681,8 @@ class _ConnectDialogState extends State<_ConnectDialog> {
     setState(() {
       _error = tr(
         context,
-        '请打开「设置 → 隐私与安全性 → 本地网络」，允许 Moe Memos 访问。',
-        'Open Settings → Privacy & Security → Local Network and allow Moe Memos.',
+        '请打开「设置 → 隐私与安全性 → 本地网络」，允许 Memos 访问。',
+        'Open Settings → Privacy & Security → Local Network and allow Memos.',
       );
     });
   }
@@ -748,8 +748,8 @@ class _ConnectDialogState extends State<_ConnectDialog> {
         _error = switch (error) {
           SocketException() when _showLocalSettings => tr(
             context,
-            '无法连接局域网服务器。请检查 Wi-Fi，并在设置中允许 Moe Memos 访问「本地网络」。如果已允许，可关闭再开启后重试。',
-            'Check your Wi-Fi and allow Local Network access for Moe Memos in Settings. If already enabled, turn it off and back on, then retry.',
+            '无法连接局域网服务器。请检查 Wi-Fi，并在设置中允许 Memos 访问「本地网络」。如果已允许，可关闭再开启后重试。',
+            'Check your Wi-Fi and allow Local Network access for Memos in Settings. If already enabled, turn it off and back on, then retry.',
           ),
           TimeoutException() ||
           SocketException(osError: OSError(errorCode: 60 || 110)) => tr(

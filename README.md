@@ -1,23 +1,23 @@
-# Moe Memos
+# Memos
 
 ## 飞牛 fnOS 版
 
-本项目把 Flutter 应用构建为 **飞牛应用中心可安装的 FPK**。安装后，从飞牛桌面打开 Moe Memos，即可在浏览器使用时间线、标签、归档、附件和 Memos 同步。
+本项目把 Flutter 应用构建为 **飞牛应用中心可安装的 FPK**。安装后，从飞牛桌面打开 Memos，即可在浏览器使用时间线、标签、归档、附件和 Memos 同步。
 
 | 文件 | 设备 |
 | --- | --- |
 | `MoeMemos-<版本>-fnos-x86.fpk` | Intel 或 AMD 的 x86_64 飞牛 |
 | `MoeMemos-<版本>-fnos-arm.fpk` | ARM64 飞牛 |
 
-在 GitHub Releases 按 NAS 架构下载 FPK，然后在飞牛「应用中心 → 手动安装」上传。安装完成后点击桌面上的 Moe Memos 图标。主干的测试构建可在 Actions 的 **MoeMemos-fnOS** 产物中下载。 [正式版下载](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [主干构建](https://github.com/bluarry/MoeMemosAndroid/actions/workflows/build-fnos-fpk.yml?query=branch%3Amain)
+在 GitHub Releases 按 NAS 架构下载 FPK，然后在飞牛「应用中心 → 手动安装」上传。安装完成后点击桌面上的 Memos 图标。主干的测试构建可在 Actions 的 **MoeMemos-fnOS** 产物中下载。 [正式版下载](https://github.com/bluarry/MemosApp/releases/latest) · [主干构建](https://github.com/bluarry/MemosApp/actions/workflows/build-fnos-fpk.yml?query=branch%3Amain)
 
 FPK 通过飞牛统一网关打开网页。网页连接配置按飞牛登录账户保存在 NAS。将 Memos 服务部署在飞牛上后，在网页和手机上各自连接该服务的同一个 Memos 账号，笔记和附件就会通过飞牛上的 Memos 自动同步。
 
 [飞牛版接入、构建与排障](fnos/README.md)
 
-Moe Memos 是面向 Android、iOS 和飞牛的自托管 Memos 客户端。
+Memos 是面向 Android、iOS 和飞牛的笔记客户端，可连接自托管的 Memos 服务。
 
-[下载最新版](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [构建与发版说明](flutter_app/README.md) · [上游英文说明](https://github.com/mudkipme/MoeMemosAndroid#readme)
+[下载最新版](https://github.com/bluarry/MemosApp/releases/latest) · [构建与发版说明](flutter_app/README.md) · [上游英文说明](https://github.com/mudkipme/MoeMemosAndroid#readme)
 
 ## 功能
 
@@ -45,7 +45,7 @@ Moe Memos 是面向 Android、iOS 和飞牛的自托管 Memos 客户端。
 | iOS | iOS 15 及以上 | 下载 `MoeMemos-<版本>-unsigned.ipa`，自行签名后安装 |
 | 已越狱的 iOS | iOS 15 及以上 | 选择 `MoeMemos-<版本>-ios-rootless.deb` 或 `MoeMemos-<版本>-ios-rootful.deb`，由越狱环境中的包管理器安装 |
 
-安装包及校验文件 `SHA256SUMS.txt` 随新版本发布。[GitHub Releases](https://github.com/bluarry/MoeMemosAndroid/releases)
+安装包及校验文件 `SHA256SUMS.txt` 随新版本发布。[GitHub Releases](https://github.com/bluarry/MemosApp/releases)
 
 使用 AltStore Classic 的 iPhone 和 iPad 用户可以参考 [NAS 无线续签指南](doc/altserver/README.md)，了解如何部署 Docker 镜像、开启 Wi-Fi 同步和新增设备。
 
@@ -54,6 +54,6 @@ Moe Memos 是面向 Android、iOS 和飞牛的自托管 Memos 客户端。
 
 ## 项目来源
 
-本项目基于 [Moe Memos 安卓版](https://github.com/mudkipme/MoeMemosAndroid) 开发。跨平台客户端位于 [`flutter_app/`](flutter_app)，可以作为自托管 [Memos](https://github.com/usememos/memos) 的第三方客户端使用。
+本项目基于[上游 Android 客户端](https://github.com/mudkipme/MoeMemosAndroid) 开发。跨平台客户端位于 [`flutter_app/`](flutter_app)，可以作为自托管 [Memos](https://github.com/usememos/memos) 的第三方客户端使用。
 
 [GPLv3 许可证](LICENSE)

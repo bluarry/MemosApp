@@ -1,4 +1,4 @@
-# Moe Memos Flutter
+# Memos Flutter
 
 Flutter 版支持自托管 Memos 同步、离线编辑、Markdown 和待办、附件、标签、全文搜索、置顶、归档和写作热图。界面跟随系统深色模式，支持简体中文和英文。Android 可以接收系统分享和选中文本，两端都可分享笔记文本。
 
@@ -70,7 +70,7 @@ bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.8 build/ios/deb
 
 ## GitHub Actions
 
-[Build and release Flutter Moe Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和移动端打包。推送与 `pubspec.yaml` 版本一致的正式标签，例如 `v1.0.9`，会自动发布 APK、未签名 IPA、两个越狱版 DEB、两个飞牛 FPK 和覆盖全部安装包的 `SHA256SUMS.txt`。如 `v1.0.9-beta.1` 的标签会发布移动端预发布版。已有同名 Release 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
+[Build and release Flutter Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和移动端打包。推送与 `pubspec.yaml` 版本一致的正式标签，例如 `v1.0.9`，会自动发布 APK、未签名 IPA、两个越狱版 DEB、两个飞牛 FPK 和覆盖全部安装包的 `SHA256SUMS.txt`。如 `v1.0.9-beta.1` 的标签会发布移动端预发布版。已有同名 Release 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
 
 发版前可在仓库根目录的 `release-notes/` 下提交与标签同名的 Markdown 文件，例如 [`v1.0.3.md`](../release-notes/v1.0.3.md)。工作流会将文件用作 Release 正文。未提供文件时，由 GitHub 自动生成版本说明。
 

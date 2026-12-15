@@ -1,1 +1,1 @@
-"NSLocalNetworkUsageDescription" = "Moe Memos needs access to your local network to connect to your Memos server and sync notes.";
+"NSLocalNetworkUsageDescription" = "Allow local network access to connect to your self-hosted server and sync notes.";

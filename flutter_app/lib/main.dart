@@ -30,7 +30,7 @@ class _MoeMemosState extends State<MoeMemos> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'Moe Memos',
+    title: 'Memos',
     debugShowCheckedModeBanner: false,
     theme: notebookTheme(Brightness.light),
     darkTheme: notebookTheme(Brightness.dark),
@@ -242,7 +242,7 @@ class _NotebookHomeState extends State<NotebookHome>
                     ),
                     const Flexible(
                       child: Text(
-                        'Moe Memos',
+                        'Memos',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           letterSpacing: -.65,

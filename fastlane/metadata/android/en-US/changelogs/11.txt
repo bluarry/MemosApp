@@ -6,7 +6,7 @@ What's new in this version:
 - Added support for opening images with external apps
 - Added link to Memos on login screen
 - Fixed signing out with latest Memos server
-- Fixed an issue where multiple instances of Moe Memos may appear in recent menu
+- Fixed an issue where multiple instances of Memos may appear in recent menu
 - Fixed an issue where the scroll position of memo list may not be preserved
 
 New Contributors:

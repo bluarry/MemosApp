@@ -46,7 +46,7 @@ fi
 codesign --force --sign - --timestamp=none --generate-entitlement-der \
   --entitlements "$entitlements" "$signed_app"
 codesign --verify --deep --strict "$signed_app"
-# dpkg installs this copy as root, but iOS runs Moe Memos as mobile.
+# dpkg installs this copy as root, but iOS runs Memos as mobile.
 chmod -R a+rX "$signed_app"
 
 package_deb() {
@@ -58,15 +58,15 @@ package_deb() {
   ditto "$signed_app" "$root$app_path"
   cat > "$root/DEBIAN/control" <<EOF
 Package: me.mudkip.moememos
-Name: Moe Memos
+Name: Memos
 Version: $deb_version
 Architecture: $arch
-Maintainer: Moe Memos maintainers
+Maintainer: Memos maintainers
 Section: Applications
 Priority: optional
 Depends: firmware (>= $minimum_os), uikittools | uikittools-ng
 Description: Personal notebook for local use and self-hosted Memos
-Homepage: https://github.com/bluarry/MoeMemosAndroid
+Homepage: https://github.com/bluarry/MemosApp
 EOF
   cat > "$root/DEBIAN/postinst" <<EOF
 #!/bin/sh

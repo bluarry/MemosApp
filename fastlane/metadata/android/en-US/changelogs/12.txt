@@ -5,4 +5,4 @@ What's new in this version:
 New Contributors:
 - @adapdesign made their first contribution in https://github.com/mudkipme/MoeMemosAndroid/pull/34
 
-Memos server versions supported by Moe Memos is now documented in https://memos.moe/memos/
+Memos server versions supported by Memos is now documented in https://memos.moe/memos/

@@ -1,4 +1,4 @@
-**Moe Memos 0.7.0 and later only supports Memos 0.14.0 or later. If you are using Memos 0.13.2 or earlier, please download [Moe Memos 0.6.2](https://github.com/mudkipme/MoeMemosAndroid/releases/tag/0.6.2).**
+**Client version 0.7.0 and later requires Memos server 0.14.0 or later. For servers on 0.13.2 or earlier, download [client version 0.6.2](https://github.com/mudkipme/MoeMemosAndroid/releases/tag/0.6.2).**
 
 ## What's Changed
 * Added support for Memos 0.14.0 by @mudkipme in https://github.com/mudkipme/MoeMemosAndroid/pull/91

@@ -26,7 +26,7 @@ case "${1:-}" in
   start)
     healthy && exit 0
     if owns_process; then
-      echo "Moe Memos is running but its socket is unhealthy" >&2
+      echo "Memos is running but its socket is unhealthy" >&2
       exit 1
     fi
     if [[ -S "$socket" ]]; then rm -f -- "$socket"; fi
@@ -38,7 +38,7 @@ case "${1:-}" in
       kill -0 "$pid" 2>/dev/null || break
       sleep .25
     done
-    echo "Moe Memos did not start. See $state/service.log" >&2
+    echo "Memos did not start. See $state/service.log" >&2
     exit 1
     ;;
   stop)

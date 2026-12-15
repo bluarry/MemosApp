@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MoeMemos</string>
+    <string name="app_name">Memos</string>
     <string name="search">Ara</string>
     <string name="back">Geri</string>
     <string name="memos">Notlar</string>
@@ -20,7 +20,7 @@
     <string name="acknowledgements">Teşekkürler</string>
     <string name="privacy_policy">Gizlilik Politikası</string>
     <string name="website">Web Sitesi</string>
-    <string name="about">Moe Memos Hakkında</string>
+    <string name="about">Memos Hakkında</string>
     <string name="add_account">Giriş yap</string>
     <string name="attachment">Ek</string>
     <string name="account_selected">Seçilen</string>
@@ -53,10 +53,10 @@
     <string name="invalid_server">Geçersiz sunucu.</string>
     <string name="access_token_invalid_relogin">Access Token geçersiz, lütfen süresi dolmayan bir Access Token oluşturup tekrar giriş yapın.</string>
     <string name="sync_failed">Senkronizasyon başarısız</string>
-    <string name="memos_supported_versions">Moe Memos yalnızca Memos %1$s ve Memos %2$s-%3$s sürümlerini destekler.</string>
+    <string name="memos_supported_versions">Memos yalnızca Memos %1$s ve Memos %2$s-%3$s sürümlerini destekler.</string>
     <string name="unsupported_memos_version_title">Desteklenmeyen Memos sürümü</string>
-    <string name="memos_login_version_higher_warning">Memos sürümünüz, Moe Memos tarafından desteklenen sürümlerden daha yüksek. Uyumluluk sorunları olabilir. Devam etmeden önce Moe Memos web sitesini kontrol edin.</string>
-    <string name="memos_sync_version_higher_warning">Memos sürümünüz, Moe Memos tarafından desteklenen sürümlerden daha yüksek. Senkronizasyonu zorlamak, senkronize edilmemiş verilerin bozulmasına neden olabilir. Devam etmeden önce Moe Memos web sitesini kontrol edin.</string>
+    <string name="memos_login_version_higher_warning">Memos sürümünüz, Memos tarafından desteklenen sürümlerden daha yüksek. Uyumluluk sorunları olabilir. Devam etmeden önce Memos web sitesini kontrol edin.</string>
+    <string name="memos_sync_version_higher_warning">Memos sürümünüz, Memos tarafından desteklenen sürümlerden daha yüksek. Senkronizasyonu zorlamak, senkronize edilmemiş verilerin bozulmasına neden olabilir. Devam etmeden önce Memos web sitesini kontrol edin.</string>
     <string name="still_login">Yine de giriş yap</string>
     <string name="still_sync">Yine de senkronize et</string>
     <string name="pin">Sabitle</string>
@@ -102,8 +102,8 @@
     <!-- App lock strings -->
     <string name="security">Güvenlik</string>
     <string name="app_lock">Uygulama kilidi</string>
-    <string name="app_lock_summary">Moe Memos açılırken parmak izi, yüz tanıma veya cihaz parolası iste.</string>
-    <string name="app_lock_prompt_title">Moe Memos kilidini aç</string>
+    <string name="app_lock_summary">Memos açılırken parmak izi, yüz tanıma veya cihaz parolası iste.</string>
+    <string name="app_lock_prompt_title">Memos kilidini aç</string>
     <string name="app_lock_prompt_subtitle">Devam etmek için kimliğinizi doğrulayın.</string>
     <string name="app_lock_prompt_failed">Sistem kimlik doğrulaması başlatılamadı.</string>
     <string name="app_lock_authentication_required">Memolarınızı görüntülemek için kimlik doğrulaması gerekiyor.</string>

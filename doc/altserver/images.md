@@ -1,6 +1,6 @@
 # NAS AltServer 镜像构建与用法
 
-本项目为 AltStore Classic 构建两个 Linux 镜像。[示例 Compose](./compose.yaml) 用它们运行三个服务，供 iPhone 和 iPad 通过 Wi-Fi 安装、续签 IPA。日常使用直接拉取镜像，NAS 无需编译。Moe Memos 客户端的 APK 和 IPA 由另一套工作流生成，客户端版本号不能用作镜像标签。
+本项目为 AltStore Classic 构建两个 Linux 镜像。[示例 Compose](./compose.yaml) 用它们运行三个服务，供 iPhone 和 iPad 通过 Wi-Fi 安装、续签 IPA。日常使用直接拉取镜像，NAS 无需编译。Memos 客户端的 APK 和 IPA 由另一套工作流生成，客户端版本号不能用作镜像标签。
 
 ## 1. 镜像和服务
 
@@ -45,7 +45,7 @@ docker compose pull && docker compose up -d --pull never --wait --wait-timeout 9
 
 ### 方式 B　NAS 无法拉取时离线导入
 
-登录 GitHub，打开[已通过测试的构建](https://github.com/bluarry/MoeMemosAndroid/actions/runs/48986528250)，在 **Artifacts** 按 `uname -m` 结果下载一个归档。每份包含对应架构的两个镜像，保留 30 天。过期后可选择同一工作流的新构建。
+登录 GitHub，打开[已通过测试的构建](https://github.com/bluarry/MemosApp/actions/runs/48986528250)，在 **Artifacts** 按 `uname -m` 结果下载一个归档。每份包含对应架构的两个镜像，保留 30 天。过期后可选择同一工作流的新构建。
 
 | 主机架构 | 下载的 Artifact | 解压 ZIP 后传到 NAS 的文件 |
 | --- | --- | --- |
