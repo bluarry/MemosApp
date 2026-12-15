@@ -72,6 +72,8 @@ bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.8 build/ios/deb
 
 [Build and release Flutter Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和移动端打包。推送与 `pubspec.yaml` 版本一致的正式标签，例如 `v1.0.9`，会自动发布 APK、未签名 IPA、两个越狱版 DEB、两个飞牛 FPK 和覆盖全部安装包的 `SHA256SUMS.txt`。如 `v1.0.9-beta.1` 的标签会发布移动端预发布版。已有同名 Release 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
 
+[iOS 构建工作流](../.github/workflows/build-ios.yml) 使用一台 macOS 运行器编译未签名应用并为 DEB 准备签名副本。两个 Ubuntu 任务随后并行封装 IPA 和 DEB。iOS 工作流在推送发版标签、提交相关 Pull Request 或手动触发时运行。普通主干推送继续构建 Android。
+
 发版前可在仓库根目录的 `release-notes/` 下提交与标签同名的 Markdown 文件，例如 [`v1.0.3.md`](../release-notes/v1.0.3.md)。工作流会将文件用作 Release 正文。未提供文件时，由 GitHub 自动生成版本说明。
 
 每次完成面向用户的修改后，递增 `pubspec.yaml` 的版本号和构建号，同时更新飞牛 Manifest 版本，再提交 `main` 并推送对应的正式标签。发版工作流成功后，在 GitHub Releases 核对安装包和校验文件。

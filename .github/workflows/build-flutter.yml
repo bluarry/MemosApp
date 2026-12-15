@@ -4,9 +4,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['flutter_app/**', '.github/workflows/build-flutter.yml']
+    paths: ['flutter_app/**', '.github/workflows/build-flutter.yml', '.github/workflows/build-ios.yml']
   pull_request:
-    paths: ['flutter_app/**', '.github/workflows/build-flutter.yml']
+    paths: ['flutter_app/**', '.github/workflows/build-flutter.yml', '.github/workflows/build-ios.yml']
   workflow_dispatch:
 
 concurrency:
@@ -119,66 +119,9 @@ jobs:
         if: ${{ always() && steps.signing.outputs.configured == 'true' }}
         run: rm -f -- "$RUNNER_TEMP/moe-memos-release.keystore"
 
-  ios_ipa:
-    name: iOS IPA
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - run: flutter pub get --enforce-lockfile
-      - name: Build iOS without signing
-        run: flutter build ios --release --no-codesign --no-pub
-      - name: Package unsigned IPA
-        run: |
-          set -euo pipefail
-          app="build/ios/iphoneos/Runner.app"
-          test -x "$app/Runner"
-          test ! -e "$app/embedded.mobileprovision"
-          if codesign --display "$app" 2>/dev/null; then
-            echo "Expected an unsigned app" >&2
-            exit 1
-          fi
-          stage="$(mktemp -d "$RUNNER_TEMP/moe-ipa.XXXXXX")"
-          mkdir -p "$stage/Payload" build/ios/ipa
-          ditto "$app" "$stage/Payload/Runner.app"
-          ditto -c -k --keepParent "$stage/Payload" build/ios/ipa/moe-memos-unsigned.ipa
-          unzip -tq build/ios/ipa/moe-memos-unsigned.ipa
-      - uses: actions/upload-artifact@v4
-        with:
-          name: moe-memos-flutter-ipa
-          path: flutter_app/build/ios/ipa/moe-memos-unsigned.ipa
-          if-no-files-found: error
-
-  ios_deb:
-    name: iOS DEB
-    needs: ios_ipa
-    runs-on: macos-15-intel
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: moe-memos-flutter-ipa
-          path: flutter_app/build/ios/ipa
-      - name: Install Debian packaging tools
-        run: command -v dpkg-deb || brew install dpkg
-      - name: Package iOS DEBs
-        run: |
-          set -euo pipefail
-          stage="$(mktemp -d "$RUNNER_TEMP/moe-deb-ipa.XXXXXX")"
-          trap 'rm -rf -- "$stage"' EXIT
-          ditto -x -k build/ios/ipa/moe-memos-unsigned.ipa "$stage"
-          package_version="$(awk '/^version:/ { print $2 }' pubspec.yaml)"
-          bash tool/package-ios-deb.sh "$stage/Payload/Runner.app" "${package_version%%+*}" build/ios/deb
-      - uses: actions/upload-artifact@v4
-        with:
-          name: moe-memos-flutter-ios-deb
-          path: |
-            flutter_app/build/ios/deb/moe-memos-ios-rootless.deb
-            flutter_app/build/ios/deb/moe-memos-ios-rootful.deb
-          if-no-files-found: error
+  ios:
+    if: ${{ github.event_name != 'push' || github.ref_type == 'tag' }}
+    uses: ./.github/workflows/build-ios.yml
 
   fnos:
     if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
@@ -186,12 +129,11 @@ jobs:
 
   release:
     if: >-
-      ${{ !cancelled() && github.event_name != 'pull_request' &&
-          needs.android.result == 'success' &&
-          needs.ios_ipa.result == 'success' && needs.ios_deb.result == 'success' &&
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
+          needs.android.result == 'success' && needs.ios.result == 'success' &&
           (needs.fnos.result == 'success' ||
-           (needs.fnos.result == 'skipped' && (!startsWith(github.ref, 'refs/tags/v') || contains(github.ref_name, '-')))) }}
-    needs: [android, ios_ipa, ios_deb, fnos]
+           (needs.fnos.result == 'skipped' && contains(github.ref_name, '-'))) }}
+    needs: [android, ios, fnos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -224,9 +166,6 @@ jobs:
         run: |
           set -euo pipefail
           package_version="$(awk '/^version:/ { print $2 }' pubspec.yaml)"
-          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
-            RELEASE_TAG="v${package_version%%+*}"
-          fi
           version="${RELEASE_TAG#v}"
           if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
             echo "Expected a tag like v1.0.0 or v1.0.0-beta.1" >&2
@@ -257,7 +196,6 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
       - name: Publish assets to GitHub Releases
-        if: ${{ startsWith(github.ref, 'refs/tags/v') }}
         working-directory: flutter_app/release-assets
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,123 @@
+name: Build iOS packages
+
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        description: Existing tag to build with the current packaging tools
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: iOS build and signing
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+      - uses: actions/checkout@v4
+        if: ${{ inputs.source_ref != '' }}
+        with:
+          ref: ${{ github.sha }}
+          path: ci-packaging
+          sparse-checkout: flutter_app/tool
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.3'
+          cache: true
+      - name: Build iOS without signing
+        working-directory: flutter_app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter build ios --release --no-codesign --no-pub
+      - name: Prepare unsigned and signed app bundles
+        env:
+          DEB_TOOL: ${{ inputs.source_ref != '' && 'ci-packaging/flutter_app/tool/package-ios-deb.sh' || 'flutter_app/tool/package-ios-deb.sh' }}
+        run: |
+          set -euo pipefail
+          app_dir=flutter_app/build/ios/iphoneos
+          app="$app_dir/Runner.app"
+          test -x "$app/Runner"
+          test ! -e "$app/embedded.mobileprovision"
+          if codesign --display "$app" 2>/dev/null; then
+            echo "Expected an unsigned app" >&2
+            exit 1
+          fi
+          stage="$(mktemp -d "$RUNNER_TEMP/memos-ios.XXXXXX")"
+          trap 'rm -rf -- "$stage"' EXIT
+          out=flutter_app/build/ios/ci
+          mkdir -p "$out"
+          bash "$DEB_TOOL" --prepare "$app" "$stage"
+          version="$(awk '/^version:/ { print $2 }' flutter_app/pubspec.yaml)"
+          printf '%s\n' "${version%%+*}" > "$stage/version"
+
+          # Keep executable bits and symbolic links intact across artifact uploads.
+          COPYFILE_DISABLE=1 tar -cf "$out/unsigned-app.tar" -C "$app_dir" Runner.app
+          COPYFILE_DISABLE=1 tar -cf "$out/signed-app.tar" -C "$stage" MoeMemos.app bundle-info version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moe-memos-ios-unsigned-app
+          path: flutter_app/build/ios/ci/unsigned-app.tar
+          compression-level: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moe-memos-ios-signed-app
+          path: flutter_app/build/ios/ci/signed-app.tar
+          compression-level: 1
+          if-no-files-found: error
+
+  ipa:
+    name: iOS IPA
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: moe-memos-ios-unsigned-app
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/memos-ipa.XXXXXX")"
+          trap 'rm -rf -- "$stage"' EXIT
+          mkdir -p "$stage/Payload" build/ios/ipa
+          tar -xf unsigned-app.tar -C "$stage/Payload"
+          test -x "$stage/Payload/Runner.app/Runner"
+          test ! -e "$stage/Payload/Runner.app/embedded.mobileprovision"
+          ipa="$GITHUB_WORKSPACE/build/ios/ipa/moe-memos-unsigned.ipa"
+          (cd "$stage" && zip -qry "$ipa" Payload)
+          unzip -tq "$ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moe-memos-flutter-ipa
+          path: build/ios/ipa/moe-memos-unsigned.ipa
+          if-no-files-found: error
+
+  deb:
+    name: iOS DEB
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: moe-memos-ios-signed-app
+      - name: Package both iOS DEBs
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/memos-deb.XXXXXX")"
+          trap 'rm -rf -- "$stage"' EXIT
+          tar -xf signed-app.tar -C "$stage"
+          IFS= read -r version < "$stage/version"
+          bash flutter_app/tool/package-ios-deb.sh --package "$stage" "$version" build/ios/deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: moe-memos-flutter-ios-deb
+          path: |
+            build/ios/deb/moe-memos-ios-rootless.deb
+            build/ios/deb/moe-memos-ios-rootful.deb
+          if-no-files-found: error
