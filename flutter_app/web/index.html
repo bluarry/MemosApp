@@ -6,8 +6,111 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="favicon.png">
   <title>Memos</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --surface: #f5f5ec;
+      --text: #29362d;
+      --accent: #456250;
+      --track: #c9d4c8;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --surface: #151c18;
+        --text: #dce8dd;
+        --accent: #a8cbb2;
+        --track: #384e41;
+      }
+    }
+
+    body {
+      margin: 0;
+      background: var(--surface);
+    }
+
+    #startup {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 12px;
+      padding: 24px;
+      background: var(--surface);
+      color: var(--text);
+      font: 1rem/1.5 system-ui, sans-serif;
+      text-align: center;
+    }
+
+    #startup-spinner {
+      width: 28px;
+      height: 28px;
+      border: 3px solid var(--track);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: startup-spin 850ms linear infinite;
+    }
+
+    #startup-status { margin: 0; }
+
+    #startup-retry {
+      min-height: 44px;
+      padding: 0 18px;
+      border: 1px solid var(--accent);
+      border-radius: 22px;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+    }
+
+    @keyframes startup-spin { to { transform: rotate(1turn); } }
+
+    @media (prefers-reduced-motion: reduce) {
+      #startup-spinner { animation: none; }
+    }
+  </style>
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <div id="startup">
+    <span id="startup-spinner" aria-hidden="true"></span>
+    <p id="startup-status" role="status">正在加载 Memos…</p>
+    <button id="startup-retry" type="button" hidden>重新加载</button>
+  </div>
+  <script>
+    (() => {
+      const startup = document.getElementById('startup');
+      const status = document.getElementById('startup-status');
+      const spinner = document.getElementById('startup-spinner');
+      const retry = document.getElementById('startup-retry');
+      const chinese = /^zh\b/i.test(navigator.language);
+
+      startup.lang = chinese ? 'zh' : 'en';
+      status.textContent = chinese ? '正在加载 Memos…' : 'Loading Memos…';
+      retry.textContent = chinese ? '重新加载' : 'Reload';
+      retry.addEventListener('click', () => window.location.reload());
+
+      const slowLoad = window.setTimeout(() => {
+        status.textContent = chinese ? '仍在加载 Memos，请稍候…' : 'Memos is taking longer to load…';
+        retry.hidden = false;
+      }, 30000);
+
+      const onBootstrapError = (event) => {
+        if (event.target.id !== 'flutter-bootstrap') return;
+        window.clearTimeout(slowLoad);
+        spinner.hidden = true;
+        status.textContent = chinese ? 'Memos 加载失败，请重试。' : 'Memos could not load. Please try again.';
+        retry.hidden = false;
+      };
+      window.addEventListener('error', onBootstrapError, true);
+      window.addEventListener('flutter-first-frame', () => {
+        window.clearTimeout(slowLoad);
+        window.removeEventListener('error', onBootstrapError, true);
+        startup.remove();
+      }, { once: true });
+    })();
+  </script>
+  <script id="flutter-bootstrap" src="flutter_bootstrap.js" async></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 appname=moememos
-version=1.0.11
+version=1.0.12
 display_name=Memos
 desc=Flutter Web notebook and self-hosted Memos client
 platform=x86
