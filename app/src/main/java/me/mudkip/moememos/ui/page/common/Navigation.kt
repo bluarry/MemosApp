@@ -15,9 +15,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.delay
 import me.mudkip.moememos.MainActivity
 import me.mudkip.moememos.data.model.ShareContent
 import me.mudkip.moememos.ext.navigateToMemoEditor
@@ -44,6 +48,7 @@ fun Navigation() {
     val userStateViewModel = LocalUserState.current
     val memosViewModel = LocalMemos.current
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val requestLocalNetworkPermission = rememberLocalNetworkPermissionRequest()
 
     val currentHost = userStateViewModel.host
@@ -129,9 +134,9 @@ fun Navigation() {
 
 
     LaunchedEffect(Unit) {
-        if (!userStateViewModel.hasAnyAccount()) {
-            if (navController.currentDestination?.route != RouteName.ADD_ACCOUNT) {
-                navController.navigate(RouteName.ADD_ACCOUNT) {
+        if (!userStateViewModel.selectServerAccount()) {
+            if (navController.currentDestination?.route != RouteName.LOGIN) {
+                navController.navigate(RouteName.LOGIN) {
                     popUpTo(navController.graph.id) {
                         inclusive = true
                     }
@@ -141,6 +146,16 @@ fun Navigation() {
             return@LaunchedEffect
         }
         userStateViewModel.loadCurrentUser()
+    }
+
+    LaunchedEffect(currentHost, lifecycle) {
+        if (currentHost.isBlank()) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                memosViewModel.loadMemos()
+                delay(45_000)
+            }
+        }
     }
 
     suspend fun handleIntent(intent: Intent) {
@@ -181,8 +196,8 @@ fun Navigation() {
 
     val activity = context as? MainActivity
     val pendingIntent = activity?.pendingIntent
-    LaunchedEffect(pendingIntent) {
-        if (pendingIntent == null) return@LaunchedEffect
+    LaunchedEffect(pendingIntent, currentHost) {
+        if (pendingIntent == null || currentHost.isBlank()) return@LaunchedEffect
         handleIntent(pendingIntent)
         activity.pendingIntent = null
     }

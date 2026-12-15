@@ -99,18 +99,9 @@ fun AccountPage(
         if (isLocalAccount) {
             LocalAccountPage(
                 innerPadding = innerPadding,
-                showSwitchAccountButton = showSwitchAccountButton,
                 transferTargets = transferTargets,
                 transferInProgress = transferInProgress,
                 backupInProgress = viewModel.backupBusy,
-                onSwitchAccount = {
-                    coroutineScope.launch {
-                        userStateViewModel.switchAccount(selectedAccountKey)
-                            .onSuccess {
-                                navController.popBackStackIfLifecycleIsResumed(lifecycleOwner)
-                            }
-                    }
-                },
                 onTransferLocalMemos = { target ->
                     transferInProgress = true
                     coroutineScope.launch {
@@ -164,7 +155,7 @@ fun AccountPage(
                     coroutineScope.launch {
                         userStateViewModel.logout(selectedAccountKey)
                         if (userStateViewModel.currentAccount.first() == null) {
-                            navController.navigate(RouteName.ADD_ACCOUNT) {
+                            navController.navigate(RouteName.LOGIN) {
                                 popUpTo(navController.graph.id) {
                                     inclusive = true
                                 }

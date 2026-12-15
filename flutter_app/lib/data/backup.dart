@@ -18,9 +18,6 @@ class NotebookBackup {
   static const _uuid = Uuid();
 
   static Future<Uint8List> export(Notebook book) async {
-    if (book.scope != Notebook.local) {
-      throw StateError('Local notebook required');
-    }
     final archive = Archive();
     final notes = <Json>[];
     final files = <Json>[];
@@ -84,9 +81,7 @@ class NotebookBackup {
   }
 
   static Future<int> restoreBytes(Notebook book, Uint8List bytes) async {
-    if (book.scope != Notebook.local) {
-      throw StateError('Local notebook required');
-    }
+    final scope = book.scope;
     if (bytes.length > _maxBytes) throw const FormatException('backup-size');
     final archive = ZipDecoder().decodeBytes(bytes);
     final entries = <String, ArchiveFile>{};
@@ -167,7 +162,7 @@ class NotebookBackup {
         );
       }
       if (attached.isNotEmpty) throw const FormatException();
-      return await book.restore(restored);
+      return await book.restore(restored, scope: scope);
     } catch (_) {
       for (final id in written) {
         if (kIsWeb) {

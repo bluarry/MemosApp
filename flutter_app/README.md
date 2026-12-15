@@ -1,8 +1,8 @@
 # Moe Memos Flutter
 
-Flutter 版支持离线本地笔记、自托管 Memos 同步、Markdown 和待办、附件、标签、全文搜索、置顶、归档和写作热图。界面跟随系统深色模式，支持简体中文和英文。Android 可以接收系统分享和选中文本，两端都可分享笔记文本。
+Flutter 版支持自托管 Memos 同步、离线编辑、Markdown 和待办、附件、标签、全文搜索、置顶、归档和写作热图。界面跟随系统深色模式，支持简体中文和英文。Android 可以接收系统分享和选中文本，两端都可分享笔记文本。
 
-在「设置 → 连接 Memos 服务器」中填写服务器地址和访问令牌。客户端识别 Memos 0.21 的旧路由、0.27–0.31 的版本化路由，以及 26.10 起的日历版本路由。离线更改会保存在设备上，应用回到前台或在打开时重试同步，也可手动下拉刷新。
+首次打开时填写服务器地址和访问令牌。客户端识别 Memos 0.21 的旧路由、0.27–0.31 的版本化路由，以及 26.10 起的日历版本路由。离线更改会保存在已连接账号的同步队列中。打开应用、回到前台或停留在应用中时会自动同步。其他设备也会定时拉取服务器上的更新。
 
 「发现」会分页展示已连接服务器上公开或当前账号可见的笔记。「设置 → 编辑与搜索」可按笔记本开启自动保存和归档搜索。「设置 → 服务器与同步」可查看服务器版本、更新访问令牌、设置新笔记默认可见性和查看同步状态。需要双向 TLS 的 HTTPS 服务器可在连接表单中导入含私钥的 PKCS#12 客户端证书。
 
@@ -14,7 +14,7 @@ Flutter 版支持离线本地笔记、自托管 Memos 同步、Markdown 和待�
 
 ## 从 Kotlin 版迁移
 
-Flutter APK 的包名为 `me.mudkip.moe_memos`，可与 Kotlin 版并装。本地笔记可以从 Kotlin 版导出 ZIP，再在 Flutter 版的「设置 → 本地备份 → 从 ZIP 导入」恢复。服务端笔记可通过重新连接对应账号同步。单个新附件上限为 24 MiB，Flutter 版备份处理上限为 96 MiB。
+Flutter APK 的包名为 `me.mudkip.moe_memos`，可与 Kotlin 版并装。连接服务后，可从「设置 → 备份与迁移」导入 Kotlin 版 ZIP 或迁移旧版 Flutter 本地笔记。这些笔记会加入当前账号的同步队列。服务端笔记可通过重新连接对应账号同步。单个新附件上限为 24 MiB，Flutter 版备份处理上限为 96 MiB。
 
 ## 构建 Android APK
 
@@ -73,5 +73,7 @@ bash tool/package-ios-deb.sh build/ios/iphoneos/Runner.app 1.0.8 build/ios/deb
 [Build and release Flutter Moe Memos](../.github/workflows/build-flutter.yml) 对 Flutter 修改运行分析、测试和移动端打包。推送与 `pubspec.yaml` 版本一致的正式标签，例如 `v1.0.9`，会自动发布 APK、未签名 IPA、两个越狱版 DEB、两个飞牛 FPK 和覆盖全部安装包的 `SHA256SUMS.txt`。如 `v1.0.9-beta.1` 的标签会发布移动端预发布版。已有同名 Release 时，发版任务会失败并保留现有下载文件。原生 Kotlin 版继续使用无 `v` 前缀的标签。
 
 发版前可在仓库根目录的 `release-notes/` 下提交与标签同名的 Markdown 文件，例如 [`v1.0.3.md`](../release-notes/v1.0.3.md)。工作流会将文件用作 Release 正文。未提供文件时，由 GitHub 自动生成版本说明。
+
+每次完成面向用户的修改后，递增 `pubspec.yaml` 的版本号和构建号，同时更新飞牛 Manifest 版本，再提交 `main` 并推送对应的正式标签。发版工作流成功后，在 GitHub Releases 核对安装包和校验文件。
 
 需要跨版本覆盖更新时，应配置固定的 Android 发布密钥，并设置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_SIGNING_STORE_PASSWORD`、`ANDROID_SIGNING_KEY_ALIAS` 和 `ANDROID_SIGNING_KEY_PASSWORD`。四项均未配置时，APK 使用运行器的测试签名，各次构建之间可能需要卸载后重新安装。IPA 无需 Apple 签名 Secrets，安装前须自行签名。

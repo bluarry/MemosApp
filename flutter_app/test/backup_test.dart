@@ -14,7 +14,7 @@ class _BackupNotebook extends ChangeNotifier implements Notebook {
   @override
   final Directory directory;
   @override
-  String get scope => Notebook.local;
+  String get scope => 'server';
   @override
   List<Memo> memos = [];
   @override
@@ -23,7 +23,8 @@ class _BackupNotebook extends ChangeNotifier implements Notebook {
   Future<Uint8List> download(Attachment attachment) =>
       file(attachment.path!).readAsBytes();
   @override
-  Future<int> restore(List<Memo> restored) async {
+  Future<int> restore(List<Memo> restored, {required String scope}) async {
+    expect(scope, this.scope);
     memos.addAll(restored);
     return restored.length;
   }

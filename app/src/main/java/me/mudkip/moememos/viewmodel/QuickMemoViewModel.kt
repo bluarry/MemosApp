@@ -107,7 +107,7 @@ class QuickMemoViewModel @Inject constructor(
     private fun observeAccountAndTags() {
         viewModelScope.launch {
             accountService.currentAccount.collectLatest { account ->
-                if (account == null) {
+                if (account == null || account is Account.Local) {
                     _uiState.update {
                         it.copy(
                             accountState = QuickMemoAccountState.Unauthenticated,
@@ -120,10 +120,11 @@ class QuickMemoViewModel @Inject constructor(
                 val displayName = when (account) {
                     is Account.MemosV0 -> account.info.displayTitle()
                     is Account.MemosV1 -> account.info.displayTitle()
-                    is Account.Local -> getApplication<Application>().getString(R.string.local_account)
+                    is Account.Local -> return@collectLatest
                 }
-                val showVisibilitySelector = account !is Account.Local
-                val isMultiAccount = runCatching { accountService.accounts.first().size > 1 }.getOrDefault(false)
+                val isMultiAccount = runCatching {
+                    accountService.accounts.first().count { it !is Account.Local } > 1
+                }.getOrDefault(false)
                 val defaultVisibility = account.toUser().defaultVisibility
                     .takeIf { it != MemoVisibility.SPACE }
                     ?: MemoVisibility.PRIVATE
@@ -138,7 +139,7 @@ class QuickMemoViewModel @Inject constructor(
                         visibility = if (userSelectedVisibility) state.visibility else defaultVisibility,
                         accountState = QuickMemoAccountState.Authenticated(
                             displayName = displayName,
-                            showVisibilitySelector = showVisibilitySelector,
+                            showVisibilitySelector = true,
                             isMultiAccount = isMultiAccount,
                         ),
                     )

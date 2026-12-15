@@ -16,10 +16,12 @@ import 'package:moe_memos/ui/settings.dart';
 import 'package:moe_memos/ui/style.dart';
 
 class _LocalNotebook extends ChangeNotifier implements Notebook {
+  _LocalNotebook({this.configured = true});
+  final bool configured;
   @override
   List<Memo> memos = [];
   @override
-  List<Account> get accounts => [];
+  List<Account> get accounts => [?account];
   @override
   List<NotebookTab> navigationTabs = NotebookTab.values;
   @override
@@ -29,9 +31,29 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
   }
 
   @override
-  String get scope => Notebook.local;
+  String get scope => account?.id ?? 'unconfigured';
   @override
-  Account? get account => null;
+  Account? get account => configured
+      ? const Account(
+          'example',
+          'https://notes.example.net/',
+          'users/1',
+          'Memos',
+          ApiVersion.calendar,
+        )
+      : null;
+  @override
+  int get legacyMemoCount => 0;
+  @override
+  bool get needsReconnect => false;
+  @override
+  ServerInfo? get serverInfo => null;
+  @override
+  String? get certificateName => null;
+  @override
+  DateTime? get lastSync => null;
+  @override
+  int get pending => memos.where((memo) => memo.pending).length;
   @override
   Object? get syncError => null;
   @override
@@ -112,6 +134,7 @@ class _FileNotebook extends _LocalNotebook {
 }
 
 class _ConnectionNotebook extends _LocalNotebook {
+  _ConnectionNotebook() : super(configured: false);
   int attempts = 0;
   Object? failure;
 
@@ -781,14 +804,18 @@ void main() {
   });
 
   testWidgets(
-    'Explore remains visible offline and fetches later pages for a server',
+    'server configuration is required before editing; Explore loads later pages',
     (tester) async {
       await tester.pumpWidget(
-        MaterialApp(home: NotebookHome(book: _LocalNotebook())),
+        MaterialApp(
+          home: NotebookHome(book: _LocalNotebook(configured: false)),
+        ),
       );
-      await tester.tap(find.text('Explore'));
+      expect(find.text('Set up server'), findsOneWidget);
+      expect(find.text('New memo'), findsNothing);
+      await tester.tap(find.text('Set up server'));
       await tester.pumpAndSettle();
-      expect(find.text('Open settings'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Server URL'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpWidget(

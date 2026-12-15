@@ -6,7 +6,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 
 import 'data/memo.dart';
-import 'data/memos_api.dart';
 import 'data/notebook.dart';
 import 'ui/attachment_library.dart';
 import 'ui/editor.dart';
@@ -111,10 +110,16 @@ class _NotebookHomeState extends State<NotebookHome>
     } else if (scopeChanged) {
       _select(_tab == NotebookTab.explore ? _tab : tabs.first);
     }
+    if (scopeChanged && book.account != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _receiveShare());
+    }
   }
 
   Future<void> _receiveShare() async {
-    if (!mounted || _receiving || ModalRoute.of(context)?.isCurrent != true) {
+    if (!mounted ||
+        book.account == null ||
+        _receiving ||
+        ModalRoute.of(context)?.isCurrent != true) {
       return;
     }
     _receiving = true;
@@ -192,13 +197,14 @@ class _NotebookHomeState extends State<NotebookHome>
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: book,
     builder: (context, _) {
+      final account = book.account;
+      if (account == null) return NotebookConnectionSetup(book: book);
       final colors = Theme.of(context).colorScheme;
       final tabs = book.navigationTabs;
       final active = book.memos
           .where((memo) => !memo.deleted && !memo.archived)
           .toList();
-      final notebookName =
-          book.account?.label ?? tr(context, '本地笔记本', 'On this device');
+      final notebookName = account.label;
       final search = _search.text.trim().toLowerCase();
       final heading = _tab.label(context);
       return Scaffold(
@@ -317,22 +323,30 @@ class _NotebookHomeState extends State<NotebookHome>
                             Icons.cloud_off_outlined,
                             color: colors.onErrorContainer,
                           ),
-                          title: Text(switch (book.syncError) {
-                            MemosException(status: 401 || 403) => tr(
-                              context,
-                              '同步暂停，请重新连接账号',
-                              'Sync paused. Reconnect your account.',
-                            ),
-                            _ => tr(
-                              context,
-                              '同步暂不可用，修改已保存到设备',
-                              'Sync unavailable. Your changes are saved.',
-                            ),
-                          }, style: TextStyle(color: colors.onErrorContainer)),
-                          trailing: TextButton(
-                            onPressed: book.sync,
-                            child: Text(tr(context, '重试', 'Retry')),
+                          title: Text(
+                            book.needsReconnect
+                                ? tr(
+                                    context,
+                                    '账号需要重新验证，未同步的修改会保留',
+                                    'Verify this account again. Pending changes are kept.',
+                                  )
+                                : tr(
+                                    context,
+                                    '暂时离线，恢复连接后自动同步',
+                                    'Offline. Sync will resume automatically.',
+                                  ),
+                            style: TextStyle(color: colors.onErrorContainer),
                           ),
+                          trailing: book.needsReconnect
+                              ? TextButton(
+                                  onPressed: () => showNotebookConnection(
+                                    context,
+                                    book,
+                                    existing: account,
+                                  ),
+                                  child: Text(tr(context, '重新验证', 'Verify')),
+                                )
+                              : null,
                         ),
                       ),
                     ),

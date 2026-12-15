@@ -224,7 +224,7 @@ class AccountService @Inject constructor(
                     users.removeAt(index)
                 }
                 val newCurrentUser = if (settings.currentUser == accountKey) {
-                    users.firstOrNull()?.accountKey ?: ""
+                    users.firstOrNull { parseAccountWithSecureToken(it)?.getAccountInfo() != null }?.accountKey ?: ""
                 } else {
                     settings.currentUser
                 }

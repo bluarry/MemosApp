@@ -247,17 +247,8 @@ fun SettingsPage(
                     is Account.Local -> item {
                         SettingItem(
                             icon = Icons.Outlined.Home,
-                            text = R.string.local_account.string,
-                            trailingIcon = {
-                                if (currentAccount?.accountKey() == account.accountKey()) {
-                                    Icon(
-                                        Icons.Outlined.Check,
-                                        contentDescription = R.string.account_selected.string,
-                                        modifier = Modifier.padding(start = 16.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }) {
+                            text = R.string.transfer_local_memos.string,
+                        ) {
                             navController.navigate("${RouteName.ACCOUNT}?accountKey=${account.accountKey()}")
                         }
                     }

@@ -37,11 +37,9 @@ import me.mudkip.moememos.ext.string
 @Composable
 fun LocalAccountPage(
     innerPadding: PaddingValues,
-    showSwitchAccountButton: Boolean,
     transferTargets: List<Account>,
     transferInProgress: Boolean,
     backupInProgress: Boolean,
-    onSwitchAccount: () -> Unit,
     onTransferLocalMemos: (Account) -> Unit,
     onExportLocalAccount: () -> Unit,
     onImportLocalAccount: () -> Unit,
@@ -65,37 +63,16 @@ fun LocalAccountPage(
                                 .clip(CircleShape),
                         )
                         Text(
-                            R.string.local_account.string,
+                            R.string.transfer_local_memos.string,
                             style = MaterialTheme.typography.headlineSmall
                         )
                     }
                     Text(
-                        R.string.local_account_description.string,
+                        R.string.transfer_local_memos_message.string,
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.outline,
                         modifier = Modifier.padding(top = 6.dp)
                     )
-                    Text(
-                        R.string.local_account_non_removable.string,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.padding(top = 10.dp)
-                    )
-                }
-            }
-        }
-
-        if (showSwitchAccountButton) {
-            item {
-                FilledTonalButton(
-                    onClick = onSwitchAccount,
-                    enabled = !backupInProgress && !transferInProgress,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 10.dp),
-                    contentPadding = PaddingValues(10.dp)
-                ) {
-                    Text(R.string.switch_account.string)
                 }
             }
         }

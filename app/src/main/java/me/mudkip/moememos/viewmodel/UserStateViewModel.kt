@@ -21,7 +21,6 @@ import me.mudkip.moememos.data.api.MemosV0User
 import me.mudkip.moememos.data.api.MemosV1User
 import me.mudkip.moememos.data.constant.MoeMemosException
 import me.mudkip.moememos.data.model.Account
-import me.mudkip.moememos.data.model.LocalAccount
 import me.mudkip.moememos.data.model.MemosAccount
 import me.mudkip.moememos.data.model.User
 import me.mudkip.moememos.data.model.UserData
@@ -29,7 +28,6 @@ import me.mudkip.moememos.data.service.AccountService
 import me.mudkip.moememos.ext.string
 import me.mudkip.moememos.ext.suspendOnNotLogin
 import okhttp3.OkHttpClient
-import java.time.Instant
 import javax.inject.Inject
 
 @HiltViewModel
@@ -67,8 +65,13 @@ class UserStateViewModel @Inject constructor(
         }
     }
 
-    suspend fun hasAnyAccount(): Boolean = withContext(viewModelScope.coroutineContext) {
-        accountService.accounts.first().isNotEmpty()
+    suspend fun selectServerAccount(): Boolean = withContext(viewModelScope.coroutineContext) {
+        val current = accountService.currentAccount.first()
+        if (current != null && current !is Account.Local) return@withContext true
+        val server = accountService.accounts.first().firstOrNull { it !is Account.Local }
+            ?: return@withContext false
+        accountService.switchAccount(server.accountKey())
+        true
     }
 
     suspend fun checkLoginCompatibility(host: String): LoginCompatibility = withContext(viewModelScope.coroutineContext) {
@@ -159,19 +162,6 @@ class UserStateViewModel @Inject constructor(
     suspend fun switchAccount(accountKey: String) = withContext(viewModelScope.coroutineContext) {
         accountService.switchAccount(accountKey)
         loadCurrentUser()
-    }
-
-    suspend fun addLocalAccount(): ApiResponse<Unit> = withContext(viewModelScope.coroutineContext) {
-        try {
-            accountService.addAccount(
-                Account.Local(
-                    LocalAccount(startDateEpochSecond = Instant.now().epochSecond)
-                )
-            )
-            loadCurrentUser().mapSuccess {}
-        } catch (e: Throwable) {
-            ApiResponse.exception(e)
-        }
     }
 
     private fun getAccount(host: String, accessToken: String, accountLabel: String, user: MemosV0User): Account = Account.MemosV0(

@@ -30,7 +30,7 @@ case "${1:-}" in
       exit 1
     fi
     if [[ -S "$socket" ]]; then rm -f -- "$socket"; fi
-    "$binary" -socket "$socket" -assets "$app_dir/web" >> "$state/service.log" 2>&1 </dev/null &
+    "$binary" -socket "$socket" -assets "$app_dir/web" -state "$state" >> "$state/service.log" 2>&1 </dev/null &
     pid=$!
     printf '%s\n' "$pid" > "$pidfile"
     for ((attempt=0; attempt<20; attempt++)); do

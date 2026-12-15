@@ -61,18 +61,20 @@ class NotebookPreferences {
 class Notebook extends ChangeNotifier {
   Notebook._(this._db, this._directory);
 
-  static const local = 'local';
+  static const _legacyLocal = 'local';
+  static const _fnos = kIsWeb && bool.fromEnvironment('FNOS_GATEWAY');
   static const _navigationTabsKey = 'navigationTabs';
   static const _secrets = FlutterSecureStorage(
     aOptions: AndroidOptions(encryptedSharedPreferences: true),
   );
-  static final _browserTokens = <String, String>{};
+  final _nasTokens = <String, String>{};
+  static const _configHeaders = {'X-Moe-Memos-Config': '1'};
   static const _uuid = Uuid();
   static const maxAttachmentBytes = 24 * 1024 * 1024;
   final Database _db;
   final Directory? _directory;
   Directory get directory => _directory!;
-  String _scope = local;
+  String _scope = _legacyLocal;
   String get scope => _scope;
   List<NotebookTab> _navigationTabs = NotebookTab.values;
   List<NotebookTab> get navigationTabs => _navigationTabs;
@@ -80,6 +82,14 @@ class Notebook extends ChangeNotifier {
   List<Account> accounts = [];
   Account? get account =>
       accounts.where((item) => item.id == _scope).firstOrNull;
+  bool get needsReconnect =>
+      account != null &&
+      (_api == null ||
+          switch (syncError) {
+            MemosException(status: 401 || 403) => true,
+            _ => false,
+          });
+  int legacyMemoCount = 0;
   MemosApi? _api;
   MemosApi? _syncApi;
   Future<void> _queue = Future.value();
@@ -100,6 +110,7 @@ class Notebook extends ChangeNotifier {
   int get pending => memos.where((memo) => memo.pending).length;
   Timer? _retry;
   Timer? _deferredSync;
+  bool _disposed = false;
 
   static Future<Directory> _supportDirectory() async {
     try {
@@ -123,8 +134,10 @@ class Notebook extends ChangeNotifier {
     if (kIsWeb) {
       factory = databaseFactoryFfiWeb;
       var user = 'local';
-      if (const bool.fromEnvironment('FNOS_GATEWAY')) {
-        final response = await http.get(Uri.base.resolve('session.json'));
+      if (_fnos) {
+        final response = await http
+            .get(Uri.base.resolve('session.json'))
+            .timeout(const Duration(seconds: 12));
         if (response.statusCode != 200) {
           throw const FormatException('fnos-session');
         }
@@ -175,40 +188,72 @@ class Notebook extends ChangeNotifier {
     notebook._navigationTabs = NotebookTab.fromStorage(
       saved[_navigationTabsKey] as String?,
     );
+    if (_fnos) await notebook._loadNasConnections();
     await notebook._loadAccounts();
+    await notebook._countLegacyMemos();
     final wanted = saved['scope'];
     await notebook._activate(
-      notebook.accounts.any((a) => a.id == wanted) ? wanted as String : local,
+      notebook.accounts.any((a) => a.id == wanted)
+          ? wanted as String
+          : notebook.accounts.firstOrNull?.id ?? _legacyLocal,
     );
     notebook._retry = Timer.periodic(const Duration(seconds: 45), (_) {
-      if (notebook.pending > 0 || notebook.syncError != null) {
-        unawaited(notebook.sync());
-      }
+      unawaited(notebook.sync());
     });
     unawaited(notebook.sync());
     return notebook;
   }
 
-  String _browserKey(String key) => jsonEncode([_db.path, key]);
+  static Uri get _configUri => Uri.base.resolve('connections.json');
+
+  Future<void> _loadNasConnections() async {
+    final response = await http
+        .get(_configUri, headers: _configHeaders)
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 200) {
+      throw const FormatException('fnos-connections');
+    }
+    final connections = jsonDecode(utf8.decode(response.bodyBytes)) as Json;
+    await _db.transaction((tx) async {
+      for (final value in connections.values.cast<Json>()) {
+        final account = Account.fromJson(value['account'] as Json);
+        await tx.insert('accounts', {
+          'id': account.id,
+          'data': jsonEncode(account.toJson()),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+        _nasTokens[account.id] = value['token'] as String;
+      }
+    });
+  }
+
+  Future<void> _saveNasConnection(
+    String id, {
+    Account? account,
+    String? token,
+  }) async {
+    final response = await http
+        .post(
+          _configUri,
+          headers: {..._configHeaders, 'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'id': id,
+            if (account != null)
+              'connection': {'account': account.toJson(), 'token': token},
+          }),
+        )
+        .timeout(const Duration(seconds: 12));
+    if (response.statusCode != 204) {
+      throw const FormatException('fnos-connections');
+    }
+    if (token == null) {
+      _nasTokens.remove(id);
+    } else {
+      _nasTokens[id] = token;
+    }
+  }
 
   Future<String?> _readSecret(String key) async =>
-      kIsWeb ? _browserTokens[_browserKey(key)] : await _secrets.read(key: key);
-
-  Future<void> _writeSecret(String key, String value) async {
-    if (kIsWeb) {
-      _browserTokens[_browserKey(key)] = value;
-    } else {
-      await _secrets.write(key: key, value: value);
-    }
-  }
-
-  Future<void> _deleteSecret(String key) async {
-    if (kIsWeb) {
-      _browserTokens.remove(_browserKey(key));
-    } else {
-      await _secrets.delete(key: key);
-    }
-  }
+      _fnos ? _nasTokens[key] : await _secrets.read(key: key);
 
   Future<T> _serial<T>(Future<T> Function() action) {
     final result = _queue.then((_) => action());
@@ -224,16 +269,30 @@ class Notebook extends ChangeNotifier {
         .toList();
   }
 
-  Future<void> _reload() async {
+  Future<List<Memo>> _readMemos(String scope) async {
     final rows = await _db.query(
       'memos',
       columns: ['data'],
       where: 'scope = ?',
-      whereArgs: [_scope],
+      whereArgs: [scope],
     );
-    memos = rows
+    return rows
         .map((row) => Memo.fromJson(jsonDecode(row['data'] as String) as Json))
         .toList();
+  }
+
+  Future<void> _countLegacyMemos() async {
+    legacyMemoCount =
+        Sqflite.firstIntValue(
+          await _db.rawQuery('SELECT COUNT(*) FROM memos WHERE scope = ?', [
+            _legacyLocal,
+          ]),
+        ) ??
+        0;
+  }
+
+  Future<void> _reload() async {
+    memos = _scope == _legacyLocal ? [] : await _readMemos(_scope);
     notifyListeners();
   }
 
@@ -288,7 +347,7 @@ class Notebook extends ChangeNotifier {
   Future<void> _readServerInfo(MemosApi api) async {
     try {
       final info = await api.info();
-      if (api != _api) return;
+      if (api != _api || _disposed) return;
       serverInfo = info;
       notifyListeners();
     } catch (_) {
@@ -338,7 +397,11 @@ class Notebook extends ChangeNotifier {
       });
 
   Future<void> switchTo(String scope) async {
-    await _serial(() => _activate(scope));
+    await _serial(() async {
+      if (accounts.any((account) => account.id == scope)) {
+        await _activate(scope);
+      }
+    });
     unawaited(sync());
   }
 
@@ -378,14 +441,22 @@ class Notebook extends ChangeNotifier {
       verified.api,
     );
     await _serial(() async {
-      await _writeSecret(account.id, accessToken);
+      if (_fnos) {
+        await _saveNasConnection(
+          account.id,
+          account: account,
+          token: accessToken,
+        );
+      } else {
+        await _secrets.write(key: account.id, value: accessToken);
+      }
       if (identity != null) {
-        await _writeSecret(
-          'certificate:${account.id}',
-          jsonEncode(identity.toJson()),
+        await _secrets.write(
+          key: 'certificate:${account.id}',
+          value: jsonEncode(identity.toJson()),
         );
       } else if (removeCertificate) {
-        await _deleteSecret('certificate:${account.id}');
+        await _secrets.delete(key: 'certificate:${account.id}');
       }
       await _db.insert('accounts', {
         'id': account.id,
@@ -401,12 +472,17 @@ class Notebook extends ChangeNotifier {
     await _serial(() async {
       final account = this.account;
       if (account == null) return;
-      await _deleteSecret(account.id);
-      await _deleteSecret('certificate:${account.id}');
+      if (_fnos) {
+        await _saveNasConnection(account.id);
+      } else {
+        await _secrets.delete(key: account.id);
+        await _secrets.delete(key: 'certificate:${account.id}');
+      }
       await _db.delete('accounts', where: 'id = ?', whereArgs: [account.id]);
       await _loadAccounts();
-      await _activate(local);
+      await _activate(accounts.firstOrNull?.id ?? _legacyLocal);
     });
+    unawaited(sync());
   }
 
   Future<void> _write(DatabaseExecutor db, Memo memo, {String? scope}) async {
@@ -454,7 +530,9 @@ class Notebook extends ChangeNotifier {
   }) async {
     final scope = _scope;
     final saved = await _serial(() async {
-      if (scope != _scope) throw StateError('Notebook changed');
+      if (scope != _scope || account == null) {
+        throw StateError('Notebook changed');
+      }
       final imported = <Attachment>[];
       late final Memo memo;
       try {
@@ -514,8 +592,8 @@ class Notebook extends ChangeNotifier {
                       : null,
                   updated: now,
                   attachments: [...files, ...imported],
-                  pending: _scope != local && changes.isNotEmpty,
-                  changes: _scope == local ? {} : changes,
+                  pending: changes.isNotEmpty,
+                  changes: changes,
                 );
         await _write(_db, memo);
       } catch (_) {
@@ -549,14 +627,12 @@ class Notebook extends ChangeNotifier {
   }) async {
     final scope = _scope;
     await _serial(() async {
-      if (scope != _scope) return;
+      if (scope != _scope || account == null) return;
       final memo = memos
           .where((item) => item.id == id && !item.deleted)
           .firstOrNull;
       if (memo == null) return;
-      if (delete && _scope == local) {
-        await _remove(_db, id);
-      } else if (delete) {
+      if (delete) {
         await _write(
           _db,
           memo.markDeleted(
@@ -572,7 +648,7 @@ class Notebook extends ChangeNotifier {
             archived: archived,
             content: content,
             updated: DateTime.now().toUtc(),
-            pending: _scope != local,
+            pending: true,
             changes: {
               ...memo.changes,
               if (pinned != null) MemoField.pinned,
@@ -589,14 +665,14 @@ class Notebook extends ChangeNotifier {
 
   Future<void> sync() {
     final api = _api;
-    if (api == null) return Future.value();
+    if (api == null || _disposed) return Future.value();
     if (_sync != null) return _sync!;
     _syncApi = api;
-    syncError = null;
     _sync = _syncAccount(api).whenComplete(() {
       _sync = null;
       _syncApi = null;
       if (api != _api) api.close();
+      if (_disposed) return;
       notifyListeners();
       if (api != _api || (syncError == null && pending > 0)) unawaited(sync());
     });
@@ -734,6 +810,7 @@ class Notebook extends ChangeNotifier {
           }
         });
         lastSync = DateTime.now();
+        syncError = null;
         await _reload();
       });
     } catch (error) {
@@ -784,25 +861,58 @@ class Notebook extends ChangeNotifier {
     return api.download(attachment.url!);
   }
 
-  Future<int> restore(List<Memo> restored) => _serial(() async {
-    if (_scope != local) throw StateError('Local notebook required');
+  Future<int> _import(DatabaseExecutor tx, Iterable<Memo> restored) async {
     final existing = memos.map((memo) => memo.id).toSet();
     final fresh = restored.where((memo) => existing.add(memo.id)).toList();
-    await _db.transaction((tx) async {
-      for (final memo in fresh) {
-        await _write(tx, memo);
-      }
-    });
-    await _reload();
+    for (final memo in fresh) {
+      await _write(tx, memo.copyWith(pending: true));
+    }
     return fresh.length;
-  });
+  }
+
+  Future<int> restore(List<Memo> restored, {required String scope}) async {
+    final count = await _serial(() async {
+      if (account == null || scope != _scope) {
+        throw StateError('Notebook changed');
+      }
+      final count = await _db.transaction((tx) => _import(tx, restored));
+      await _reload();
+      return count;
+    });
+    unawaited(sync());
+    return count;
+  }
+
+  Future<void> migrateLegacyMemos(String scope) async {
+    await _serial(() async {
+      if (account == null || scope != _scope) {
+        throw StateError('Notebook changed');
+      }
+      final legacy = (await _readMemos(
+        _legacyLocal,
+      )).where((memo) => !memo.deleted);
+      await _db.transaction((tx) async {
+        await _import(
+          tx,
+          legacy.map(
+            (memo) => memo.copyWith(id: _uuid.v4(), visibility: 'PRIVATE'),
+          ),
+        );
+        await tx.delete('memos', where: 'scope = ?', whereArgs: [_legacyLocal]);
+      });
+      legacyMemoCount = 0;
+      await _reload();
+    });
+    unawaited(sync());
+  }
 
   @override
   void dispose() {
+    _disposed = true;
     _retry?.cancel();
     _deferredSync?.cancel();
     unawaited(
-      _queue.then((_) async {
+      (_sync ?? Future<void>.value()).then((_) => _queue).then((_) async {
         _api?.close();
         await _db.close();
       }),

@@ -11,17 +11,17 @@
 
 在 GitHub Releases 按 NAS 架构下载 FPK，然后在飞牛「应用中心 → 手动安装」上传。安装完成后点击桌面上的 Moe Memos 图标。主干的测试构建可在 Actions 的 **MoeMemos-fnOS** 产物中下载。 [正式版下载](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [主干构建](https://github.com/bluarry/MoeMemosAndroid/actions/workflows/build-fnos-fpk.yml?query=branch%3Amain)
 
-FPK 内含 Flutter Web 资源和静态 Go 服务，通过飞牛统一网关访问。应用的本地笔记、附件和设置保存在浏览器 IndexedDB，按飞牛账户分开。清理站点数据、更换浏览器或变更访问地址会影响本地笔记的可见性，可用应用内 ZIP 导出和导入迁移。跨设备同步需要连接 Memos 服务。
+FPK 通过飞牛统一网关打开网页。网页连接配置按飞牛登录账户保存在 NAS。将 Memos 服务部署在飞牛上后，在网页和手机上各自连接该服务的同一个 Memos 账号，笔记和附件就会通过飞牛上的 Memos 自动同步。
 
 [飞牛版接入、构建与排障](fnos/README.md)
 
-Moe Memos 是一款面向 Android 和 iOS 的随手记应用。可以把笔记保存在设备上，也可以连接自托管的 Memos 服务器，在多台设备间同步。
+Moe Memos 是面向 Android、iOS 和飞牛的自托管 Memos 客户端。
 
 [下载最新版](https://github.com/bluarry/MoeMemosAndroid/releases/latest) · [构建与发版说明](flutter_app/README.md) · [上游英文说明](https://github.com/mudkipme/MoeMemosAndroid#readme)
 
 ## 功能
 
-- **本地笔记与离线编辑**。打开应用即可使用本地笔记本。连接 Memos 后，离线修改会先保存到设备，恢复连接后可重试同步。
+- **自动同步与离线编辑**。首次打开应用需配置 Memos。断线时继续编辑已缓存的笔记或新建笔记，修改会保存到设备，重连后自动上传。应用回到前台也会自动拉取服务端更新。
 - **Markdown 与待办**。编辑时可切换预览，支持标题、代码、链接、图片和文件附件。待办可在笔记中直接勾选。
 - **附件**。在底部「附件」中筛选图片或其他文件，搜索文件名或原笔记内容。点开附件可查看、保存、分享或返回原笔记。如果之前自定义过底部菜单，请在「设置 → 界面 → 底部菜单」勾选「附件」。
 - **时间线、标签与搜索**。按时间浏览笔记，用 `#标签` 分类，搜索正文、标签或附件名。常用笔记可以置顶，暂时用不到的笔记可以归档，之后可恢复。
@@ -49,9 +49,8 @@ Moe Memos 是一款面向 Android 和 iOS 的随手记应用。可以把笔记�
 
 使用 AltStore Classic 的 iPhone 和 iPad 用户可以参考 [NAS 无线续签指南](doc/altserver/README.md)，了解如何部署 Docker 镜像、开启 Wi-Fi 同步和新增设备。
 
-- **本地使用**。打开应用，点「新笔记」即可开始记录。
-- **连接服务器**。在 Memos 的账号设置中创建访问令牌，再到应用的「设置 → 连接 Memos 服务器」输入地址和令牌。客户端适配 Memos 0.21、0.27–0.31 及 26.10–26.11 系列所用的接口。
-- **从原版迁移**。两个 Android 版本可以并装。先在 Kotlin 版导出本地 ZIP 备份，再到 Flutter 版的「设置 → 本地备份 → 从 ZIP 导入」恢复。服务器笔记可通过重新连接同一账号同步。
+- **首次连接**。在 Memos 的账号设置中创建访问令牌，再到应用的「配置服务器」输入地址和令牌。已连接的用户可在设置里新增服务器或更新令牌。客户端适配 Memos 0.21、0.27–0.31 及 26.10–26.11 系列所用的接口。
+- **迁移旧笔记**。Flutter 旧版的纯本地笔记可在「设置 → 备份与迁移 → 迁移旧笔记」迁入当前账号。两个 Android 版本可以并装，Kotlin 版可先导出本地 ZIP，再在 Flutter 版导入并自动同步。
 
 ## 项目来源
 

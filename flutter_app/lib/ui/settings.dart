@@ -12,6 +12,55 @@ import '../data/memos_api.dart';
 import '../data/notebook.dart';
 import 'style.dart';
 
+Future<void> showNotebookConnection(
+  BuildContext context,
+  Notebook book, {
+  Account? existing,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _ConnectDialog(book, existing: existing),
+);
+
+class NotebookConnectionSetup extends StatelessWidget {
+  const NotebookConnectionSetup({super.key, required this.book});
+  final Notebook book;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Moe Memos')),
+    body: Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [
+              Text(
+                tr(context, '连接 Memos 服务器', 'Connect to Memos'),
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              Text(
+                tr(
+                  context,
+                  '使用飞牛上部署的 Memos 地址。在手机和网页登录同一个 Memos 账号，即可自动同步笔记和附件。',
+                  'Enter your Memos server URL. Use the same Memos account on your phone and in the browser to sync memos and attachments.',
+                ),
+              ),
+              FilledButton(
+                onPressed: () => showNotebookConnection(context, book),
+                child: Text(tr(context, '配置服务器', 'Set up server')),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class NotebookSettings extends StatefulWidget {
   const NotebookSettings({super.key, required this.book});
   final Notebook book;
@@ -114,6 +163,38 @@ class _NotebookSettingsState extends State<NotebookSettings> {
     if (confirmed == true && mounted) await _run(book.disconnect);
   }
 
+  Future<void> _migrateLegacy() async {
+    final account = book.account;
+    if (account == null) return;
+    final count = book.legacyMemoCount;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(tr(context, '迁移旧笔记', 'Move existing memos')),
+        content: Text(
+          tr(
+            context,
+            '将这台设备上旧版保存的 $count 条笔记及附件作为私密笔记上传到 ${account.label}？',
+            'Upload $count memos and their attachments from this device to ${account.label} as private memos?',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr(context, '取消', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr(context, '迁移', 'Move')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _run(() => book.migrateLegacyMemos(account.id));
+    }
+  }
+
   Future<void> _editNavigation() async {
     final tabs = await showDialog<List<NotebookTab>>(
       context: context,
@@ -141,16 +222,6 @@ class _NotebookSettingsState extends State<NotebookSettings> {
             Card(
               child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.phone_android_rounded),
-                    title: Text(tr(context, '本地笔记本', 'On this device')),
-                    trailing: book.scope == Notebook.local
-                        ? Icon(Icons.check_circle, color: colors.primary)
-                        : null,
-                    onTap: _busy
-                        ? null
-                        : () => _run(() => book.switchTo(Notebook.local)),
-                  ),
                   for (final item in book.accounts)
                     ListTile(
                       leading: const Icon(Icons.cloud_outlined),
@@ -176,10 +247,7 @@ class _NotebookSettingsState extends State<NotebookSettings> {
                     trailing: const Icon(Icons.chevron_right),
                     onTap: _busy
                         ? null
-                        : () => showDialog<void>(
-                            context: context,
-                            builder: (_) => _ConnectDialog(book),
-                          ),
+                        : () => showNotebookConnection(context, book),
                   ),
                 ],
               ),
@@ -350,13 +418,13 @@ class _NotebookSettingsState extends State<NotebookSettings> {
                     ),
                     ListTile(
                       leading: const Icon(Icons.sync_rounded),
-                      title: Text(tr(context, '立即同步', 'Sync now')),
+                      title: Text(tr(context, '自动同步', 'Automatic sync')),
                       subtitle: Text(
                         book.syncError != null
                             ? tr(
                                 context,
-                                '同步失败 · ${book.pending} 条待同步',
-                                'Sync failed · ${book.pending} pending',
+                                '${book.pending} 条待同步，恢复连接后自动上传',
+                                '${book.pending} pending. Upload resumes when connected.',
                               )
                             : book.lastSync == null
                             ? tr(
@@ -370,7 +438,6 @@ class _NotebookSettingsState extends State<NotebookSettings> {
                                 'Last synced ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(book.lastSync!))}',
                               ),
                       ),
-                      onTap: _busy || book.syncing ? null : book.sync,
                       trailing: book.syncing
                           ? const SizedBox.square(
                               dimension: 20,
@@ -389,16 +456,31 @@ class _NotebookSettingsState extends State<NotebookSettings> {
                 ),
               ),
             ],
-            if (book.scope == Notebook.local) ...[
+            if (book.account != null) ...[
               const SizedBox(height: 24),
               Text(
-                tr(context, '本地备份', 'Local backup'),
+                tr(context, '备份与迁移', 'Backups and migration'),
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 12),
               Card(
                 child: Column(
                   children: [
+                    if (book.legacyMemoCount > 0)
+                      ListTile(
+                        leading: const Icon(Icons.drive_file_move_outlined),
+                        title: Text(
+                          tr(context, '迁移旧笔记', 'Move existing memos'),
+                        ),
+                        subtitle: Text(
+                          tr(
+                            context,
+                            '此设备有 ${book.legacyMemoCount} 条旧笔记',
+                            '${book.legacyMemoCount} memos on this device',
+                          ),
+                        ),
+                        onTap: _busy ? null : _migrateLegacy,
+                      ),
                     ListTile(
                       leading: const Icon(Icons.upload_file_outlined),
                       title: Text(
@@ -706,6 +788,11 @@ class _ConnectDialogState extends State<_ConnectDialog> {
             context,
             '客户端证书需要 HTTPS 连接。',
             'Client certificates require HTTPS.',
+          ),
+          FormatException(message: 'fnos-connections') => tr(
+            context,
+            '飞牛未能保存连接。请从飞牛桌面重新打开应用。',
+            'fnOS could not save this connection. Open the app again from the fnOS desktop.',
           ),
           TlsException() => tr(
             context,
