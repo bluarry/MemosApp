@@ -283,24 +283,6 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                 ? tr(context, '新笔记', 'New memo')
                 : tr(context, '编辑笔记', 'Edit memo'),
           ),
-          actions: [
-            Padding(
-              padding: const EdgeInsets.only(right: 16),
-              child: FilledButton(
-                onPressed:
-                    _saving ||
-                        (!_hasContent && !(_autosave && _persisted != null))
-                    ? null
-                    : _save,
-                child: _saving
-                    ? const SizedBox.square(
-                        dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Text(tr(context, '保存', 'Save')),
-              ),
-            ),
-          ],
         ),
         body: SafeArea(
           child: Center(
@@ -311,30 +293,9 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
                     child: Row(
+                      spacing: 8,
                       children: [
-                        Expanded(
-                          child: SegmentedButton<bool>(
-                            segments: [
-                              ButtonSegment(
-                                value: false,
-                                icon: const Icon(Icons.edit_outlined),
-                                label: Text(tr(context, '编辑', 'Write')),
-                              ),
-                              ButtonSegment(
-                                value: true,
-                                icon: const Icon(Icons.visibility_outlined),
-                                label: Text(tr(context, '预览', 'Preview')),
-                              ),
-                            ],
-                            selected: {_preview},
-                            onSelectionChanged: _saving
-                                ? null
-                                : (mode) =>
-                                      setState(() => _preview = mode.first),
-                          ),
-                        ),
-                        if (widget.book.account != null) ...[
-                          const SizedBox(width: 8),
+                        if (widget.book.account != null)
                           PopupMenuButton<String>(
                             tooltip: visibilityLabel(context, _visibility),
                             enabled: !_saving,
@@ -365,7 +326,27 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                                     )
                                     .toList(),
                           ),
-                        ],
+                        Expanded(
+                          child: SegmentedButton<bool>(
+                            segments: [
+                              ButtonSegment(
+                                value: false,
+                                icon: const Icon(Icons.edit_outlined),
+                                label: Text(tr(context, '编辑', 'Write')),
+                              ),
+                              ButtonSegment(
+                                value: true,
+                                icon: const Icon(Icons.visibility_outlined),
+                                label: Text(tr(context, '预览', 'Preview')),
+                              ),
+                            ],
+                            selected: {_preview},
+                            onSelectionChanged: _saving
+                                ? null
+                                : (mode) =>
+                                      setState(() => _preview = mode.first),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -450,8 +431,9 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                       ),
                     ),
                   if (!_preview)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(
                         children: [
                           IconButton(
@@ -489,19 +471,51 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
-                  if (_autosave)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        _saveError ??
-                            (_writing
-                                ? tr(context, '正在保存…', 'Saving…')
-                                : _changed
-                                ? tr(context, '待保存', 'Waiting to save')
-                                : tr(context, '自动保存已开启', 'Autosave enabled')),
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    child: Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(
+                          child: _autosave
+                              ? Text(
+                                  _saveError ??
+                                      (_writing
+                                          ? tr(context, '正在保存…', 'Saving…')
+                                          : _changed
+                                          ? tr(
+                                              context,
+                                              '待保存',
+                                              'Waiting to save',
+                                            )
+                                          : tr(
+                                              context,
+                                              '自动保存已开启',
+                                              'Autosave enabled',
+                                            )),
+                                  style: Theme.of(context).textTheme.labelSmall,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                        FilledButton(
+                          onPressed:
+                              _saving ||
+                                  (!_hasContent &&
+                                      !(_autosave && _persisted != null))
+                              ? null
+                              : _save,
+                          child: _saving
+                              ? const SizedBox.square(
+                                  dimension: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(tr(context, '保存', 'Save')),
+                        ),
+                      ],
                     ),
+                  ),
                 ],
               ),
             ),

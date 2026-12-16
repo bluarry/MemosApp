@@ -334,26 +334,33 @@ class MemoDetails extends StatelessWidget {
                 .where((item) => item.id == memo.id && !item.deleted)
                 .firstOrNull;
       final locale = Localizations.localeOf(context).toLanguageTag();
+      final actions = <Widget>[
+        if (current != null && !readOnly) ...[
+          IconButton(
+            tooltip: tr(context, '编辑', 'Edit'),
+            onPressed: () => editMemo(context, book, current),
+            icon: const Icon(Icons.edit_outlined),
+          ),
+          _MemoMenu(book, current, closeAfterDelete: true),
+        ],
+        if (readOnly && memo.content.trim().isNotEmpty)
+          Builder(
+            builder: (anchor) => IconButton(
+              tooltip: tr(context, '分享', 'Share'),
+              onPressed: () => _shareMemo(anchor, memo),
+              icon: const Icon(Icons.ios_share_rounded),
+            ),
+          ),
+      ];
       return Scaffold(
-        appBar: AppBar(
-          title: Text(tr(context, '笔记详情', 'Memo')),
-          actions: [
-            if (current != null && !readOnly) ...[
-              IconButton(
-                tooltip: tr(context, '编辑', 'Edit'),
-                onPressed: () => editMemo(context, book, current),
-                icon: const Icon(Icons.edit_outlined),
+        appBar: AppBar(title: Text(tr(context, '笔记详情', 'Memo'))),
+        bottomNavigationBar: actions.isEmpty
+            ? null
+            : BottomAppBar(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: actions),
               ),
-              _MemoMenu(book, current, closeAfterDelete: true),
-            ],
-            if (readOnly && memo.content.trim().isNotEmpty)
-              IconButton(
-                tooltip: tr(context, '分享', 'Share'),
-                onPressed: () => _shareMemo(context, memo),
-                icon: const Icon(Icons.ios_share_rounded),
-              ),
-          ],
-        ),
         body: current == null
             ? Center(child: Text(tr(context, '笔记已移除', 'Memo removed')))
             : Center(

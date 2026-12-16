@@ -5,7 +5,8 @@ repo="$(cd "$(dirname "$0")/.." && pwd)"
 web="$repo/flutter_app"
 out="$repo/fnos/dist"
 version="$(awk '/^version:/{split($2, fields, "+"); print fields[1]}' "$web/pubspec.yaml")"
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]
+manifest_version="${version%%-*}"
 for command in go fnpack; do command -v "$command" >/dev/null; done
 
 case "${1:-}" in
@@ -38,7 +39,7 @@ for arch in amd64 arm64; do
   cp -R "$repo/fnos/package/." "$pkg/"
   cp "$repo/LICENSE" "$pkg/LICENSE"
   cp -R "$web/build/web" "$pkg/app/web"
-  sed -i -e "s/^version=.*/version=$version/" \
+  sed -i -e "s/^version=.*/version=$manifest_version/" \
     -e "s/^platform=.*/platform=$platform/" "$pkg/manifest"
   chmod 0755 "$pkg"/cmd/*
   mkdir -p "$pkg/app/bin"

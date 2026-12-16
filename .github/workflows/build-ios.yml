@@ -20,7 +20,9 @@ jobs:
         working-directory: flutter_app
         run: |
           flutter pub get --enforce-lockfile
-          flutter build ios --release --no-codesign --no-pub
+          version="$(awk '/^version:/ { print $2 }' pubspec.yaml)"
+          flutter build ios --release --no-codesign --no-pub \
+            --build-name="${version%%[-+]*}"
       - name: Prepare unsigned and signed app bundles
         run: |
           set -euo pipefail

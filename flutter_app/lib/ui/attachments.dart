@@ -285,41 +285,46 @@ class _ViewerState extends State<_Viewer> {
     future: _data,
     builder: (context, snapshot) {
       final bytes = snapshot.data;
+      final actions = <Widget>[
+        if (widget.source case final builder?)
+          IconButton(
+            tooltip: tr(context, '查看原笔记', 'View memo'),
+            icon: const Icon(Icons.sticky_note_2_outlined),
+            onPressed: () => Navigator.of(
+              context,
+            ).push<void>(MaterialPageRoute(builder: builder)),
+          ),
+        if (bytes != null) ...[
+          Builder(
+            builder: (anchor) => IconButton(
+              tooltip: tr(context, '分享附件', 'Share attachment'),
+              icon: const Icon(Icons.ios_share_rounded),
+              onPressed: _busy ? null : () => _share(anchor, bytes),
+            ),
+          ),
+          IconButton(
+            tooltip: tr(context, '保存附件', 'Save attachment'),
+            icon: const Icon(Icons.download_rounded),
+            onPressed: _busy
+                ? null
+                : () => _perform(() async {
+                    await FilePicker.platform.saveFile(
+                      fileName: _name,
+                      bytes: bytes,
+                    );
+                  }),
+          ),
+        ],
+      ];
       return Scaffold(
-        appBar: AppBar(
-          title: Text(_name, overflow: TextOverflow.ellipsis),
-          actions: [
-            if (widget.source case final builder?)
-              IconButton(
-                tooltip: tr(context, '查看原笔记', 'View memo'),
-                icon: const Icon(Icons.sticky_note_2_outlined),
-                onPressed: () => Navigator.of(
-                  context,
-                ).push<void>(MaterialPageRoute(builder: builder)),
+        appBar: AppBar(title: Text(_name, overflow: TextOverflow.ellipsis)),
+        bottomNavigationBar: actions.isEmpty
+            ? null
+            : BottomAppBar(
+                height: 56,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: actions),
               ),
-            if (bytes != null) ...[
-              Builder(
-                builder: (anchor) => IconButton(
-                  tooltip: tr(context, '分享附件', 'Share attachment'),
-                  icon: const Icon(Icons.ios_share_rounded),
-                  onPressed: _busy ? null : () => _share(anchor, bytes),
-                ),
-              ),
-              IconButton(
-                tooltip: tr(context, '保存附件', 'Save attachment'),
-                icon: const Icon(Icons.download_rounded),
-                onPressed: _busy
-                    ? null
-                    : () => _perform(() async {
-                        await FilePicker.platform.saveFile(
-                          fileName: _name,
-                          bytes: bytes,
-                        );
-                      }),
-              ),
-            ],
-          ],
-        ),
         body: SafeArea(
           child: snapshot.hasError
               ? Center(

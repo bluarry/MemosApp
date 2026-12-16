@@ -124,15 +124,14 @@ jobs:
     uses: ./.github/workflows/build-ios.yml
 
   fnos:
-    if: ${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
     uses: ./.github/workflows/build-fnos-fpk.yml
 
   release:
     if: >-
       ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') &&
           needs.android.result == 'success' && needs.ios.result == 'success' &&
-          (needs.fnos.result == 'success' ||
-           (needs.fnos.result == 'skipped' && contains(github.ref_name, '-'))) }}
+          needs.fnos.result == 'success' }}
     needs: [android, ios, fnos]
     runs-on: ubuntu-latest
     permissions:
@@ -155,7 +154,6 @@ jobs:
           name: moe-memos-flutter-ios-deb
           path: flutter_app/release-assets
       - uses: actions/download-artifact@v4
-        if: ${{ needs.fnos.result == 'success' }}
         with:
           name: MoeMemos-fnOS
           path: flutter_app/release-assets/fnos
@@ -184,14 +182,11 @@ jobs:
           mv moe-memos-unsigned.ipa "$ipa"
           mv moe-memos-ios-rootless.deb "$rootless"
           mv moe-memos-ios-rootful.deb "$rootful"
-          assets=("$apk" "$ipa" "$rootless" "$rootful")
-          if [[ -d fnos ]]; then
-            fpk_x86="MoeMemos-${version}-fnos-x86.fpk"
-            fpk_arm="MoeMemos-${version}-fnos-arm.fpk"
-            (cd fnos && sha256sum -c SHA256SUMS.txt)
-            mv "fnos/$fpk_x86" "fnos/$fpk_arm" .
-            assets+=("$fpk_x86" "$fpk_arm")
-          fi
+          fpk_x86="MoeMemos-${version}-fnos-x86.fpk"
+          fpk_arm="MoeMemos-${version}-fnos-arm.fpk"
+          (cd fnos && sha256sum -c SHA256SUMS.txt)
+          mv "fnos/$fpk_x86" "fnos/$fpk_arm" .
+          assets=("$apk" "$ipa" "$rootless" "$rootful" "$fpk_x86" "$fpk_arm")
           sha256sum "${assets[@]}" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
@@ -214,9 +209,9 @@ jobs:
           else
             flags+=(--generate-notes)
           fi
-          shopt -s nullglob
           assets=("MoeMemos-${VERSION}.apk" "MoeMemos-${VERSION}-unsigned.ipa"
             "MoeMemos-${VERSION}-ios-rootless.deb" "MoeMemos-${VERSION}-ios-rootful.deb"
-            MoeMemos-"${VERSION}"-fnos-*.fpk SHA256SUMS.txt)
+            "MoeMemos-${VERSION}-fnos-x86.fpk" "MoeMemos-${VERSION}-fnos-arm.fpk"
+            SHA256SUMS.txt)
           gh release create "$RELEASE_TAG" "${assets[@]}" \
             --verify-tag "${flags[@]}" --title "Memos Flutter $RELEASE_TAG"

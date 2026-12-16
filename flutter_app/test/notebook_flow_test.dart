@@ -225,6 +225,51 @@ void main() {
   final settings = find.text('Open Settings');
 
   testWidgets(
+    'phone layout keeps actions below the header and above the keyboard',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 600);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetViewInsets);
+      final book = _LocalNotebook();
+      final header = find.byType(AppBar);
+      final save = find.widgetWithText(FilledButton, 'Save');
+      await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
+
+      for (final action in ['Settings', 'Search', 'Sync now', 'New memo']) {
+        expect(
+          tester.getTopLeft(find.byTooltip(action)).dy,
+          greaterThan(tester.getBottomLeft(header).dy),
+        );
+      }
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byType(TextField)).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
+      );
+      await tester.tap(find.byTooltip('Close search'));
+      await tester.tap(find.byTooltip('New memo'));
+      await tester.pumpAndSettle();
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.enterText(find.byType(TextField), 'Keyboard test');
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(save).dy,
+        greaterThan(tester.getBottomLeft(header).dy),
+      );
+      expect(tester.getBottomLeft(save).dy, lessThanOrEqualTo(320));
+      await tester.tap(save);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(book.memos.single.content, 'Keyboard test');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'iOS keeps HTTP consent and offers Settings only after a LAN failure',
     (tester) async {
       final book = await _openConnection(tester);
@@ -607,6 +652,13 @@ void main() {
       expect(find.text('Contents of packing.txt'), findsOneWidget);
       expect(find.byTooltip('Share attachment'), findsOneWidget);
       expect(find.byTooltip('Save attachment'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(BottomAppBar),
+          matching: find.byTooltip('View memo'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(find.byTooltip('View memo'));
       await tester.pumpAndSettle();
       expect(find.text('Trip report', findRichText: true), findsOneWidget);
