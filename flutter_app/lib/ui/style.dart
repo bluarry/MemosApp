@@ -1,6 +1,43 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../data/notebook.dart';
+
+const quickActionsClearance = 72.0;
+const notebookListPhysics = ClampingScrollPhysics(
+  parent: AlwaysScrollableScrollPhysics(),
+);
+
+class FnOsMobileInsets extends StatelessWidget {
+  const FnOsMobileInsets({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        defaultTargetPlatform != TargetPlatform.iOS) {
+      return child;
+    }
+    final media = MediaQuery.of(context);
+    // The fnOS WebView can draw behind the status bar and report zero inset.
+    // With a 56 px toolbar, this fallback centers the title near its controls.
+    const statusBarFallback = 38.0;
+    return MediaQuery(
+      data: media.copyWith(
+        padding: media.padding.copyWith(
+          top: math.max(media.padding.top, statusBarFallback),
+        ),
+        viewPadding: media.viewPadding.copyWith(
+          top: math.max(media.viewPadding.top, statusBarFallback),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
 
 String tr(BuildContext context, String zh, String en) =>
     Localizations.localeOf(context).languageCode == 'zh' ? zh : en;

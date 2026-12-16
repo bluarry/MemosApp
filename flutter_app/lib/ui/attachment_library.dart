@@ -57,7 +57,7 @@ class _AttachmentLibraryState extends State<AttachmentLibrary> {
     final count = images.length + files.length;
     final content = CustomScrollView(
       key: ValueKey((_filter, widget.search)),
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: notebookListPhysics,
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
@@ -127,7 +127,12 @@ class _AttachmentLibraryState extends State<AttachmentLibrary> {
           ),
         if (images.isNotEmpty)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              files.isEmpty ? quickActionsClearance : 16,
+            ),
             sliver: SliverGrid.builder(
               gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                 maxCrossAxisExtent: 220,
@@ -147,7 +152,12 @@ class _AttachmentLibraryState extends State<AttachmentLibrary> {
           ),
         if (files.isNotEmpty)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            padding: const EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              quickActionsClearance,
+            ),
             sliver: SliverList.separated(
               itemCount: files.length,
               separatorBuilder: (_, _) => const SizedBox(height: 8),

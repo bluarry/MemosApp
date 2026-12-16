@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -26,6 +27,7 @@ class MoeMemos extends StatefulWidget {
 }
 
 class _MoeMemosState extends State<MoeMemos> {
+  static const _fnosWeb = kIsWeb && bool.fromEnvironment('FNOS_GATEWAY');
   late Future<Notebook> _notebook = Notebook.open();
 
   @override
@@ -36,6 +38,9 @@ class _MoeMemosState extends State<MoeMemos> {
     darkTheme: notebookTheme(Brightness.dark),
     supportedLocales: const [Locale('en'), Locale('zh')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    builder: _fnosWeb
+        ? (context, child) => FnOsMobileInsets(child: child!)
+        : null,
     home: FutureBuilder<Notebook>(
       future: _notebook,
       builder: (context, snapshot) {
@@ -250,80 +255,72 @@ class _NotebookHomeState extends State<NotebookHome>
             ],
           ),
         ),
-        bottomNavigationBar: Material(
-          color: colors.surface,
-          child: SafeArea(
-            top: false,
-            child: Center(
-              heightFactor: 1,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 792),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        children: [
-                          IconButton(
-                            tooltip: tr(context, '设置', 'Settings'),
-                            onPressed: _openSettings,
-                            icon: const Icon(Icons.tune_rounded),
+        bottomNavigationBar: tabs.length > 1
+            ? Material(
+                color: colors.surface,
+                child: Center(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 792),
+                    child: NavigationBar(
+                      selectedIndex: tabs.indexOf(_tab),
+                      onDestinationSelected: (index) => _select(tabs[index]),
+                      destinations: [
+                        for (final tab in tabs)
+                          NavigationDestination(
+                            icon: Icon(tab.icon),
+                            selectedIcon: Icon(tab.selectedIcon),
+                            label: tab.label(context),
                           ),
-                          if (_tab != NotebookTab.explore && !_searching)
-                            IconButton(
-                              tooltip: tr(context, '搜索', 'Search'),
-                              onPressed: _toggleSearch,
-                              icon: const Icon(Icons.search_rounded),
-                            ),
-                          IconButton(
-                            tooltip: tr(context, '立即同步', 'Sync now'),
-                            onPressed: book.syncing ? null : book.sync,
-                            icon: const Icon(Icons.sync_rounded),
-                          ),
-                          Expanded(
-                            child: Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: Tooltip(
-                                message: tr(context, '新笔记', 'New memo'),
-                                child: FilledButton.icon(
-                                  onPressed: () => editMemo(context, book),
-                                  icon: const Icon(Icons.add_rounded),
-                                  label: Text(
-                                    tr(context, '新笔记', 'New memo'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      ],
                     ),
-                    if (tabs.length > 1)
-                      NavigationBar(
-                        selectedIndex: tabs.indexOf(_tab),
-                        onDestinationSelected: (index) => _select(tabs[index]),
-                        destinations: [
-                          for (final tab in tabs)
-                            NavigationDestination(
-                              icon: Icon(tab.icon),
-                              selectedIcon: Icon(tab.selectedIcon),
-                              label: tab.label(context),
-                            ),
-                        ],
-                      ),
-                  ],
+                  ),
                 ),
+              )
+            : null,
+        floatingActionButton: MenuAnchor(
+          consumeOutsideTap: true,
+          animated: true,
+          alignmentOffset: const Offset(0, 8),
+          style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
+          builder: (context, controller, _) => FloatingActionButton(
+            tooltip: tr(context, '快捷操作', 'Quick actions'),
+            onPressed: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
+            child: const Icon(Icons.add_rounded),
+          ),
+          menuChildren: [
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.note_add_outlined),
+              onPressed: () => editMemo(context, book),
+              child: Text(tr(context, '新笔记', 'New memo')),
+            ),
+            MenuItemButton(
+              leadingIcon: Icon(
+                _searching ? Icons.close : Icons.search_rounded,
+              ),
+              onPressed: _toggleSearch,
+              child: Text(
+                _searching
+                    ? tr(context, '关闭搜索', 'Close search')
+                    : tr(context, '搜索', 'Search'),
               ),
             ),
-          ),
+            MenuItemButton(
+              leadingIcon: const Icon(Icons.tune_rounded),
+              onPressed: _openSettings,
+              child: Text(tr(context, '设置', 'Settings')),
+            ),
+          ],
         ),
         body: SafeArea(
           top: false,
-          bottom: false,
+          bottom: tabs.length == 1,
           child: Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 792),
@@ -343,13 +340,19 @@ class _NotebookHomeState extends State<NotebookHome>
                             onPressed: _toggleSearch,
                             icon: const Icon(Icons.close_rounded),
                           ),
-                          hintText: _tab == NotebookTab.attachments
-                              ? tr(
-                                  context,
-                                  '搜索附件名称或笔记…',
-                                  'Search files or memos…',
-                                )
-                              : tr(context, '搜索笔记…', 'Search memos…'),
+                          hintText: switch (_tab) {
+                            NotebookTab.attachments => tr(
+                              context,
+                              '搜索附件名称或笔记…',
+                              'Search files or memos…',
+                            ),
+                            NotebookTab.explore => tr(
+                              context,
+                              '搜索发现笔记…',
+                              'Search shared memos…',
+                            ),
+                            _ => tr(context, '搜索笔记…', 'Search memos…'),
+                          },
                           isDense: true,
                         ),
                       ),
@@ -403,6 +406,7 @@ class _NotebookHomeState extends State<NotebookHome>
                       NotebookTab.explore => ExploreFeed(
                         key: ObjectKey(book.account),
                         book: book,
+                        search: search,
                         openSettings: _openSettings,
                       ),
                       _ => _personalFeed(heading, notebookName, active, search),
@@ -473,7 +477,7 @@ class _NotebookHomeState extends State<NotebookHome>
         : tr(context, '还没有笔记', 'Your notebook is empty');
     final content = CustomScrollView(
       key: PageStorageKey('${_tab.name}-${book.scope}'),
-      physics: const AlwaysScrollableScrollPhysics(),
+      physics: notebookListPhysics,
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
@@ -589,11 +593,12 @@ class _NotebookHomeState extends State<NotebookHome>
               separatorBuilder: (_, _) => const SizedBox(height: 10),
             ),
           ),
+        const SliverToBoxAdapter(
+          child: SizedBox(height: quickActionsClearance),
+        ),
       ],
     );
-    return book.account == null
-        ? content
-        : RefreshIndicator(onRefresh: book.sync, child: content);
+    return RefreshIndicator(onRefresh: book.sync, child: content);
   }
 }
 

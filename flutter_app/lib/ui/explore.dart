@@ -12,10 +12,12 @@ class ExploreFeed extends StatefulWidget {
   const ExploreFeed({
     super.key,
     required this.book,
+    required this.search,
     required this.openSettings,
   });
 
   final Notebook book;
+  final String search;
   final VoidCallback openSettings;
 
   @override
@@ -67,12 +69,18 @@ class _ExploreFeedState extends State<ExploreFeed> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final connected = widget.book.account != null;
-    final notes = _memos.values.toList();
+    final notes = _memos.values
+        .where((memo) => memo.content.toLowerCase().contains(widget.search))
+        .toList();
     return RefreshIndicator(
-      onRefresh: () => connected ? _load(refresh: true) : Future.value(),
+      onRefresh: () async {
+        if (!connected) return;
+        await Future.wait([widget.book.sync(), _load(refresh: true)]);
+      },
       child: NotificationListener<ScrollUpdateNotification>(
         onNotification: (event) {
           if (event.depth == 0 &&
+              event.metrics.pixels > event.metrics.minScrollExtent &&
               event.metrics.extentAfter < 240 &&
               _next != null &&
               !_loading &&
@@ -84,8 +92,8 @@ class _ExploreFeedState extends State<ExploreFeed> {
           return false;
         },
         child: ListView.builder(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+          physics: notebookListPhysics,
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, quickActionsClearance),
           itemCount: notes.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
@@ -186,7 +194,11 @@ class _ExploreFeedState extends State<ExploreFeed> {
             }
             return notes.isEmpty
                 ? Center(
-                    child: Text(tr(context, '没有可见的公开笔记', 'No shared memos')),
+                    child: Text(
+                      widget.search.isEmpty
+                          ? tr(context, '没有可见的公开笔记', 'No shared memos')
+                          : tr(context, '没有匹配的笔记', 'No matching memos'),
+                    ),
                   )
                 : const SizedBox.shrink();
           },

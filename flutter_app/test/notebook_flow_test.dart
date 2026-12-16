@@ -62,8 +62,11 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
   String get defaultVisibility => 'PRIVATE';
   @override
   NotebookPreferences preferences = const NotebookPreferences();
+  int syncCalls = 0;
   @override
-  Future<void> sync() async {}
+  Future<void> sync() async {
+    syncCalls++;
+  }
 
   @override
   Future<Memo> save(
@@ -215,6 +218,17 @@ class _ServerNotebook extends _LocalNotebook {
   }
 }
 
+Future<void> _openQuickActions(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Quick actions'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _chooseQuickAction(WidgetTester tester, String label) async {
+  await _openQuickActions(tester);
+  await tester.tap(find.widgetWithText(MenuItemButton, label));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   const unreachable = SocketException(
     'Connection failed',
@@ -237,21 +251,34 @@ void main() {
       final save = find.widgetWithText(FilledButton, 'Save');
       await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
 
-      for (final action in ['Settings', 'Search', 'Sync now', 'New memo']) {
+      expect(find.byType(MenuItemButton), findsNothing);
+      expect(
+        tester.getTopLeft(find.byTooltip('Quick actions')).dy,
+        greaterThan(tester.getBottomLeft(header).dy),
+      );
+      await _openQuickActions(tester);
+      expect(find.byType(MenuItemButton), findsNWidgets(3));
+      expect(find.text('Sync now'), findsNothing);
+      for (final action in ['Settings', 'Search', 'New memo']) {
+        final item = find.widgetWithText(MenuItemButton, action);
         expect(
-          tester.getTopLeft(find.byTooltip(action)).dy,
+          tester.getTopLeft(item).dy,
           greaterThan(tester.getBottomLeft(header).dy),
         );
+        expect(
+          tester.getBottomLeft(item).dy,
+          lessThan(tester.getTopLeft(find.byTooltip('Quick actions')).dy),
+        );
       }
-      await tester.tap(find.byTooltip('Search'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Search'));
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.byType(TextField)).dy,
         greaterThanOrEqualTo(tester.getBottomLeft(header).dy),
       );
       await tester.tap(find.byTooltip('Close search'));
-      await tester.tap(find.byTooltip('New memo'));
       await tester.pumpAndSettle();
+      await _chooseQuickAction(tester, 'New memo');
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 280);
       await tester.enterText(find.byType(TextField), 'Keyboard test');
@@ -267,6 +294,65 @@ void main() {
       expect(book.memos.single.content, 'Keyboard test');
       expect(tester.takeException(), isNull);
     },
+  );
+
+  testWidgets(
+    'fnOS mobile header uses the reported top inset or its fallback',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => FnOsMobileInsets(child: child!),
+          home: NotebookHome(book: _LocalNotebook()),
+        ),
+      );
+      final title = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('Memos'),
+      );
+      expect(tester.getCenter(title).dy, 66);
+      tester.view.padding = const FakeViewPadding(top: 52);
+      tester.view.viewPadding = const FakeViewPadding(top: 52);
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(title).dy, 80);
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
+  );
+
+  testWidgets(
+    'pulling down from the top syncs when released',
+    (tester) async {
+      final book = _ServerNotebook();
+      await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
+
+      final tabs = ['Timeline', 'Tags', 'Archive', 'Files', 'Explore'];
+      for (final tab in tabs) {
+        await tester.tap(find.widgetWithText(NavigationDestination, tab));
+        await tester.pumpAndSettle();
+        final scrollable = find.byType(Scrollable).first;
+        final before = book.syncCalls;
+        await tester.drag(scrollable, const Offset(0, 35));
+        await tester.pumpAndSettle();
+        expect(book.syncCalls, before);
+        final gesture = await tester.startGesture(tester.getCenter(scrollable));
+        await gesture.moveBy(const Offset(0, 280));
+        await tester.pump();
+        expect(book.syncCalls, before);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(book.syncCalls, before + 1);
+      }
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+    }),
   );
 
   testWidgets(
@@ -402,8 +488,7 @@ void main() {
         'timeline,tags,archive,explore',
       );
     await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
+    await _chooseQuickAction(tester, 'Settings');
 
     Future<void> openMenu() async {
       await tester.scrollUntilVisible(find.text('Bottom menu'), 150);
@@ -488,8 +573,7 @@ void main() {
       await tester.pumpAndSettle();
 
       Future<void> openMenu() async {
-        await tester.tap(find.byTooltip('Settings'));
-        await tester.pumpAndSettle();
+        await _chooseQuickAction(tester, 'Settings');
         await tester.scrollUntilVisible(find.text('Bottom menu'), 150);
         await tester.tap(find.text('Bottom menu'));
         await tester.pumpAndSettle();
@@ -520,7 +604,7 @@ void main() {
         ['Tags', 'Explore'],
       );
       expect(bar.selectedIndex, 0);
-      expect(find.byTooltip('New memo'), findsOneWidget);
+      expect(find.byTooltip('Quick actions'), findsOneWidget);
 
       await openMenu();
       expect(tester.widget<CheckboxListTile>(option('Archive')).value, isFalse);
@@ -530,8 +614,7 @@ void main() {
       await saveMenu();
       expect(book.navigationTabs, [NotebookTab.tags]);
       expect(find.byType(NavigationBar), findsNothing);
-      await tester.tap(find.byTooltip('New memo'));
-      await tester.pumpAndSettle();
+      await _chooseQuickAction(tester, 'New memo');
       expect(find.byType(TextField), findsOneWidget);
     },
   );
@@ -543,8 +626,7 @@ void main() {
       ..navigationTabs = NotebookTab.fromStorage('tags,timeline');
     await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
     expect(find.text('Files'), findsNothing);
-    await tester.tap(find.byTooltip('Settings'));
-    await tester.pumpAndSettle();
+    await _chooseQuickAction(tester, 'Settings');
     await tester.scrollUntilVisible(find.text('Bottom menu'), 150);
     await tester.tap(find.text('Bottom menu'));
     await tester.pumpAndSettle();
@@ -639,8 +721,7 @@ void main() {
       await tester.tap(find.text('Other'));
       await tester.pumpAndSettle();
       expect(find.byType(Image), findsNothing);
-      await tester.tap(find.byTooltip('Search'));
-      await tester.pumpAndSettle();
+      await _chooseQuickAction(tester, 'Search');
       await tester.enterText(find.byType(TextField), 'PACKING');
       await tester.pumpAndSettle();
       expect(find.text('ticket.pdf'), findsNothing);
@@ -824,8 +905,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Your notebook is empty'), findsOneWidget);
-    await tester.tap(find.text('New memo'));
-    await tester.pumpAndSettle();
+    await _chooseQuickAction(tester, 'New memo');
     await tester.enterText(
       find.byType(TextField),
       '## Weekend\n\n- [ ] Water plants\n\n#garden',
@@ -880,6 +960,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Shared memo two', findRichText: true), findsOneWidget);
       expect(find.text('Load more'), findsNothing);
+      await _chooseQuickAction(tester, 'Search');
+      await tester.enterText(find.byType(TextField), 'TWO');
+      await tester.pumpAndSettle();
+      expect(find.text('Shared memo one', findRichText: true), findsNothing);
+      expect(find.text('Shared memo two', findRichText: true), findsOneWidget);
     },
   );
 
@@ -889,8 +974,7 @@ void main() {
     final book = _LocalNotebook()
       ..preferences = const NotebookPreferences(autosave: true);
     await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
-    await tester.tap(find.text('New memo'));
-    await tester.pumpAndSettle();
+    await _chooseQuickAction(tester, 'New memo');
     await tester.enterText(find.byType(TextField), 'Saved automatically');
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
