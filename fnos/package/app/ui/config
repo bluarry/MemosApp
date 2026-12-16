@@ -8,7 +8,12 @@
       "gatewayPrefix": "/app/moememos",
       "gatewaySocket": "app.sock",
       "url": "/app/moememos/",
-      "allUsers": true
+      "allUsers": true,
+      "feature": {
+        "app": {
+          "navigationStyle": "custom"
+        }
+      }
     }
   }
 }
