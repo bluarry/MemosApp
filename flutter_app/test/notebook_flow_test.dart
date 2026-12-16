@@ -225,7 +225,7 @@ Future<void> _openQuickActions(WidgetTester tester) async {
 
 Future<void> _chooseQuickAction(WidgetTester tester, String label) async {
   await _openQuickActions(tester);
-  await tester.tap(find.widgetWithText(MenuItemButton, label));
+  await tester.tap(find.byTooltip(label));
   await tester.pumpAndSettle();
 }
 
@@ -251,26 +251,29 @@ void main() {
       final save = find.widgetWithText(FilledButton, 'Save');
       await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
 
-      expect(find.byType(MenuItemButton), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
       expect(
         tester.getTopLeft(find.byTooltip('Quick actions')).dy,
         greaterThan(tester.getBottomLeft(header).dy),
       );
       await _openQuickActions(tester);
-      expect(find.byType(MenuItemButton), findsNWidgets(3));
-      expect(find.text('Sync now'), findsNothing);
+      expect(find.byType(FloatingActionButton), findsNWidgets(4));
+      expect(find.byTooltip('Sync now'), findsNothing);
+      final toggle = find.byTooltip('Close quick actions');
       for (final action in ['Settings', 'Search', 'New memo']) {
-        final item = find.widgetWithText(MenuItemButton, action);
+        final item = find.byTooltip(action);
+        expect(item.hitTestable(), findsOneWidget);
+        expect(tester.getSize(item), tester.getSize(toggle));
         expect(
           tester.getTopLeft(item).dy,
           greaterThan(tester.getBottomLeft(header).dy),
         );
         expect(
           tester.getBottomLeft(item).dy,
-          lessThan(tester.getTopLeft(find.byTooltip('Quick actions')).dy),
+          lessThan(tester.getTopLeft(toggle).dy),
         );
       }
-      await tester.tap(find.widgetWithText(MenuItemButton, 'Search'));
+      await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
       expect(
         tester.getTopLeft(find.byType(TextField)).dy,
@@ -295,6 +298,65 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('quick action buttons fit above navigation in landscape', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(568, 320);
+    tester.view.padding = const FakeViewPadding(
+      left: 32,
+      right: 24,
+      bottom: 12,
+    );
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetPadding);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) => FnOsMobileInsets(child: child!),
+        home: NotebookHome(book: _LocalNotebook()),
+      ),
+    );
+    final toggle = find.byTooltip('Quick actions');
+    final closedPosition = tester.getCenter(toggle);
+    await _openQuickActions(tester);
+
+    final actionLabels = [
+      'Settings',
+      'Search',
+      'New memo',
+      'Close quick actions',
+    ];
+    for (final label in actionLabels) {
+      final action = find.byTooltip(label);
+      expect(action.hitTestable(), findsOneWidget);
+      final rect = tester.getRect(action);
+      expect(rect.left, greaterThan(32));
+      expect(rect.right, lessThan(568 - 24));
+      expect(
+        rect.top,
+        greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+      );
+      expect(
+        rect.bottom,
+        lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy),
+      );
+      expect(rect.center.dy, closedPosition.dy);
+    }
+    expect(
+      tester.getCenter(find.byTooltip('Close quick actions')),
+      closedPosition,
+    );
+    await tester.tapAt(const Offset(48, 108));
+    await tester.pumpAndSettle();
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    await _openQuickActions(tester);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(toggle, findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+  });
 
   testWidgets(
     'fnOS mobile header uses the reported top inset or its fallback',

@@ -12,6 +12,7 @@ import 'ui/attachment_library.dart';
 import 'ui/editor.dart';
 import 'ui/explore.dart';
 import 'ui/memo_card.dart';
+import 'ui/quick_actions.dart';
 import 'ui/settings.dart';
 import 'ui/style.dart';
 
@@ -91,6 +92,7 @@ class _NotebookHomeState extends State<NotebookHome>
   String? _lastScope;
   DateTime? _day;
   bool _searching = false;
+  bool _quickActionsOpen = false;
   bool _receiving = false;
 
   @override
@@ -195,6 +197,7 @@ class _NotebookHomeState extends State<NotebookHome>
       _tag = tag;
       _day = null;
       _searching = false;
+      _quickActionsOpen = false;
     });
   }
 
@@ -208,6 +211,11 @@ class _NotebookHomeState extends State<NotebookHome>
   Future<void> _openSettings() => Navigator.of(
     context,
   ).push<void>(MaterialPageRoute(builder: (_) => NotebookSettings(book: book)));
+
+  void _setQuickActionsOpen(bool open) {
+    if (open) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _quickActionsOpen = open);
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -278,143 +286,126 @@ class _NotebookHomeState extends State<NotebookHome>
                 ),
               )
             : null,
-        floatingActionButton: MenuAnchor(
-          consumeOutsideTap: true,
-          animated: true,
-          alignmentOffset: const Offset(0, 8),
-          style: const MenuStyle(alignment: AlignmentDirectional.bottomEnd),
-          builder: (context, controller, _) => FloatingActionButton(
-            tooltip: tr(context, '快捷操作', 'Quick actions'),
-            onPressed: () {
-              if (controller.isOpen) {
-                controller.close();
-              } else {
-                controller.open();
-              }
-            },
-            child: const Icon(Icons.add_rounded),
-          ),
-          menuChildren: [
-            MenuItemButton(
-              leadingIcon: const Icon(Icons.note_add_outlined),
-              onPressed: () => editMemo(context, book),
-              child: Text(tr(context, '新笔记', 'New memo')),
-            ),
-            MenuItemButton(
-              leadingIcon: Icon(
-                _searching ? Icons.close : Icons.search_rounded,
-              ),
-              onPressed: _toggleSearch,
-              child: Text(
-                _searching
-                    ? tr(context, '关闭搜索', 'Close search')
-                    : tr(context, '搜索', 'Search'),
-              ),
-            ),
-            MenuItemButton(
-              leadingIcon: const Icon(Icons.tune_rounded),
-              onPressed: _openSettings,
-              child: Text(tr(context, '设置', 'Settings')),
-            ),
-          ],
-        ),
         body: SafeArea(
           top: false,
           bottom: tabs.length == 1,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 792),
-              child: Column(
-                children: [
-                  if (book.syncing) const LinearProgressIndicator(minHeight: 2),
-                  if (_searching)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                      child: TextField(
-                        controller: _search,
-                        autofocus: true,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          prefixIcon: IconButton(
-                            tooltip: tr(context, '关闭搜索', 'Close search'),
-                            onPressed: _toggleSearch,
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                          hintText: switch (_tab) {
-                            NotebookTab.attachments => tr(
-                              context,
-                              '搜索附件名称或笔记…',
-                              'Search files or memos…',
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 792),
+                  child: Column(
+                    children: [
+                      if (book.syncing)
+                        const LinearProgressIndicator(minHeight: 2),
+                      if (_searching)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                          child: TextField(
+                            controller: _search,
+                            autofocus: true,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              prefixIcon: IconButton(
+                                tooltip: tr(context, '关闭搜索', 'Close search'),
+                                onPressed: _toggleSearch,
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                              hintText: switch (_tab) {
+                                NotebookTab.attachments => tr(
+                                  context,
+                                  '搜索附件名称或笔记…',
+                                  'Search files or memos…',
+                                ),
+                                NotebookTab.explore => tr(
+                                  context,
+                                  '搜索发现笔记…',
+                                  'Search shared memos…',
+                                ),
+                                _ => tr(context, '搜索笔记…', 'Search memos…'),
+                              },
+                              isDense: true,
                             ),
-                            NotebookTab.explore => tr(
-                              context,
-                              '搜索发现笔记…',
-                              'Search shared memos…',
+                          ),
+                        ),
+                      if (book.syncError != null && !book.syncing)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                          child: Material(
+                            color: colors.errorContainer,
+                            borderRadius: BorderRadius.circular(16),
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(
+                                Icons.cloud_off_outlined,
+                                color: colors.onErrorContainer,
+                              ),
+                              title: Text(
+                                book.needsReconnect
+                                    ? tr(
+                                        context,
+                                        '账号需要重新验证，未同步的修改会保留',
+                                        'Verify this account again. Pending changes are kept.',
+                                      )
+                                    : tr(
+                                        context,
+                                        '暂时离线，恢复连接后自动同步',
+                                        'Offline. Sync will resume automatically.',
+                                      ),
+                                style: TextStyle(
+                                  color: colors.onErrorContainer,
+                                ),
+                              ),
+                              trailing: book.needsReconnect
+                                  ? TextButton(
+                                      onPressed: () => showNotebookConnection(
+                                        context,
+                                        book,
+                                        existing: account,
+                                      ),
+                                      child: Text(
+                                        tr(context, '重新验证', 'Verify'),
+                                      ),
+                                    )
+                                  : null,
                             ),
-                            _ => tr(context, '搜索笔记…', 'Search memos…'),
-                          },
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                  if (book.syncError != null && !book.syncing)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                      child: Material(
-                        color: colors.errorContainer,
-                        borderRadius: BorderRadius.circular(16),
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(
-                            Icons.cloud_off_outlined,
-                            color: colors.onErrorContainer,
                           ),
-                          title: Text(
-                            book.needsReconnect
-                                ? tr(
-                                    context,
-                                    '账号需要重新验证，未同步的修改会保留',
-                                    'Verify this account again. Pending changes are kept.',
-                                  )
-                                : tr(
-                                    context,
-                                    '暂时离线，恢复连接后自动同步',
-                                    'Offline. Sync will resume automatically.',
-                                  ),
-                            style: TextStyle(color: colors.onErrorContainer),
-                          ),
-                          trailing: book.needsReconnect
-                              ? TextButton(
-                                  onPressed: () => showNotebookConnection(
-                                    context,
-                                    book,
-                                    existing: account,
-                                  ),
-                                  child: Text(tr(context, '重新验证', 'Verify')),
-                                )
-                              : null,
                         ),
+                      Expanded(
+                        child: switch (_tab) {
+                          NotebookTab.attachments => AttachmentLibrary(
+                            key: ValueKey(book.scope),
+                            book: book,
+                            search: search,
+                          ),
+                          NotebookTab.explore => ExploreFeed(
+                            key: ObjectKey(book.account),
+                            book: book,
+                            search: search,
+                            openSettings: _openSettings,
+                          ),
+                          _ => _personalFeed(
+                            heading,
+                            notebookName,
+                            active,
+                            search,
+                          ),
+                        },
                       ),
-                    ),
-                  Expanded(
-                    child: switch (_tab) {
-                      NotebookTab.attachments => AttachmentLibrary(
-                        key: ValueKey(book.scope),
-                        book: book,
-                        search: search,
-                      ),
-                      NotebookTab.explore => ExploreFeed(
-                        key: ObjectKey(book.account),
-                        book: book,
-                        search: search,
-                        openSettings: _openSettings,
-                      ),
-                      _ => _personalFeed(heading, notebookName, active, search),
-                    },
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              QuickActions(
+                expanded: _quickActionsOpen,
+                searching: _searching,
+                onExpandedChanged: _setQuickActionsOpen,
+                onNewMemo: () => editMemo(context, book),
+                onSearch: _toggleSearch,
+                onSettings: _openSettings,
+              ),
+            ],
           ),
         ),
       );
