@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,8 +9,9 @@ import 'package:http/io_client.dart';
 import 'memo.dart';
 
 class MemosException implements Exception {
-  const MemosException(this.status);
+  const MemosException(this.status, [this.message]);
   final int status;
+  final String? message;
 }
 
 class ClientCertificate {
@@ -41,6 +43,14 @@ class ClientCertificate {
 
 typedef MemoPage = ({List<Memo> memos, String? next});
 typedef ServerInfo = ({String? version, String? visibility});
+typedef FnOSCapabilities = ({
+  bool bound,
+  bool library,
+  bool writable,
+  bool direct,
+});
+typedef FnOSPhoto = ({String name, String ref});
+typedef FnOSPage = ({List<FnOSPhoto> photos, int? next});
 
 class MemosApi {
   MemosApi(
@@ -141,7 +151,19 @@ class MemosApi {
         .then(http.Response.fromStream)
         .timeout(const Duration(seconds: 25));
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw MemosException(response.statusCode);
+      String? message;
+      if (response.headers['content-type']?.startsWith('application/json') ==
+          true) {
+        try {
+          final body = jsonDecode(utf8.decode(response.bodyBytes));
+          if (body is Json && body['message'] is String) {
+            message = body['message'] as String;
+          }
+        } on FormatException {
+          // A proxy may return a different error envelope.
+        }
+      }
+      throw MemosException(response.statusCode, message);
     }
     return response;
   }
@@ -151,10 +173,13 @@ class MemosApi {
     String route, {
     Json? body,
     Map<String, String>? query,
+    bool fnos = false,
   }) async {
     final request = http.Request(
       method,
-      base.resolve('$_prefix$route').replace(queryParameters: query),
+      base
+          .resolve('${fnos ? 'file/fnos/' : _prefix}$route')
+          .replace(queryParameters: query),
     );
     request.headers['Accept'] = 'application/json';
     if (body != null) {
@@ -347,6 +372,128 @@ class MemosApi {
     );
   }
 
+  Future<bool> hasFnOSGateway() async {
+    if (legacy) return false;
+    try {
+      final response = await _send(
+        http.Request('GET', base.resolve('file/fnos/status'))
+          ..headers['Accept'] = 'application/json',
+      );
+      return response.headers['content-type']?.startsWith('application/json') ==
+              true &&
+          jsonDecode(utf8.decode(response.bodyBytes)) == 'gateway';
+    } on MemosException catch (error) {
+      if ({404, 405, 410}.contains(error.status)) return false;
+      rethrow;
+    }
+  }
+
+  Future<FnOSCapabilities> fnosCapabilities() async {
+    final json = await _request('GET', 'capabilities', fnos: true) as Json;
+    return (
+      bound: json['bound'] == true,
+      library: json['library'] != false,
+      writable: json['writable'] == true,
+      direct: json['direct'] == true && json['durableDirect'] != false,
+    );
+  }
+
+  Future<void> pairFnOS(String code) async {
+    await _request('POST', 'bindings', fnos: true, body: {'code': code});
+  }
+
+  Future<FnOSPage> fnosPhotos(int offset) async {
+    final json =
+        await _request(
+              'GET',
+              'library',
+              fnos: true,
+              query: {'offset': '$offset'},
+            )
+            as Json;
+    final next = json['next'] as int? ?? 0;
+    return (
+      photos: (json['items'] as List? ?? []).cast<Json>().map((photo) {
+        return (name: photo['name'] as String, ref: photo['ref'] as String);
+      }).toList(),
+      next: next > offset ? next : null,
+    );
+  }
+
+  Map<String, String> _fnosPhotoQuery(FnOSPhoto photo) => {
+    'name': photo.name,
+    'ref': photo.ref,
+  };
+
+  Future<Uint8List> fnosPreview(FnOSPhoto photo) async {
+    final url = base
+        .resolve('file/fnos/preview')
+        .replace(queryParameters: _fnosPhotoQuery(photo));
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final response = await _send(http.Request('GET', url));
+        return response.bodyBytes;
+      } on MemosException catch (error) {
+        if (attempt >= 2 || !{429, 503}.contains(error.status)) rethrow;
+        await Future<void>.delayed(Duration(milliseconds: 300 * (attempt + 1)));
+      }
+    }
+  }
+
+  Future<Attachment> referenceFnOSPhoto(FnOSPhoto photo) async {
+    final json =
+        await _request(
+              'POST',
+              'resolve',
+              fnos: true,
+              query: _fnosPhotoQuery(photo),
+            )
+            as Json;
+    return _attachment(json);
+  }
+
+  Future<Uri> fnosDirectLink({FnOSPhoto? photo, Attachment? attachment}) async {
+    final json =
+        await _request(
+              'POST',
+              'direct',
+              fnos: true,
+              body: {
+                'durable': true,
+                if (photo != null) 'ref': photo.ref,
+                if (attachment != null)
+                  'attachment': attachment.remote!['name'],
+              },
+            )
+            as Json;
+    final url = Uri.parse(json['url'] as String);
+    if (!{'http', 'https'}.contains(url.scheme) ||
+        url.host.isEmpty ||
+        url.userInfo.isNotEmpty ||
+        int.tryParse('${json['expiresAt']}') != 0) {
+      throw const FormatException('Invalid durable fnOS link');
+    }
+    return url;
+  }
+
+  // Only instance admins can read the setting. Other users rely on the
+  // gateway's direct endpoint to confirm the uploaded object is on fnOS.
+  Future<bool?> fnosIsDefaultStorage() async {
+    try {
+      final json = await _request('GET', 'instance/settings/STORAGE') as Json;
+      final storage = json['storageSetting'] as Json?;
+      final id = storage?['defaultStorageId'];
+      final stores = storage?['storages'] as List?;
+      if (id == null || stores == null) return null;
+      return stores.cast<Json>().any(
+        (item) => item['id'] == id && {'FNOS', 4}.contains(item['type']),
+      );
+    } on MemosException catch (error) {
+      if ({403, 404, 405, 501}.contains(error.status)) return null;
+      rethrow;
+    }
+  }
+
   Future<Attachment> upload(Attachment attachment, Uint8List bytes) async {
     final dynamic result;
     if (legacy) {
@@ -360,6 +507,10 @@ class MemosApi {
       final response = await _send(request);
       result = jsonDecode(utf8.decode(response.bodyBytes));
     } else {
+      if (account.api == ApiVersion.calendar) {
+        final uploaded = await _uploadChunks(attachment, bytes);
+        if (uploaded != null) return uploaded;
+      }
       result = await _request(
         'POST',
         'attachments',
@@ -371,6 +522,91 @@ class MemosApi {
       );
     }
     return _attachment(result as Json, local: attachment);
+  }
+
+  Future<Attachment?> _uploadChunks(
+    Attachment attachment,
+    Uint8List bytes,
+  ) async {
+    final uid = attachment.id;
+    final hasUid = RegExp(
+      r'^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,34}[a-zA-Z0-9])?$',
+    ).hasMatch(uid);
+    Future<Json> send(Json body) async =>
+        await _request('POST', 'attachments:upload', body: body) as Json;
+    Future<Attachment> existing() async => _attachment(
+      await _request('GET', 'attachments/${Uri.encodeComponent(uid)}') as Json,
+      local: attachment,
+    );
+
+    final Json initial;
+    try {
+      initial = await send({
+        'spec': {
+          'attachment': {'filename': attachment.name, 'type': attachment.type},
+          'totalSize': '${bytes.length}',
+          if (hasUid) 'attachmentId': uid,
+        },
+      });
+    } on MemosException catch (error) {
+      if ({404, 405, 501}.contains(error.status)) return null;
+      if (hasUid && error.status == 409) return existing();
+      rethrow;
+    } on FormatException {
+      // Some older deployments serve their SPA on an unknown API route.
+      return null;
+    }
+    final id = initial['uploadId'] as String?;
+    final max = initial['maxChunkSize'] as int? ?? 0;
+    var offset = int.tryParse('${initial['committedSize']}') ?? -1;
+    if (id == null ||
+        id.isEmpty ||
+        max <= 0 ||
+        offset < 0 ||
+        offset > bytes.length ||
+        (!hasUid && offset != 0)) {
+      throw const FormatException('Invalid attachment upload session');
+    }
+    final chunkSize = max.clamp(1, 2 * 1024 * 1024);
+    while (true) {
+      final end = (offset + chunkSize).clamp(0, bytes.length);
+      final last = end == bytes.length;
+      final chunk = {
+        'uploadId': id,
+        'writeOffset': '$offset',
+        'data': base64Encode(Uint8List.sublistView(bytes, offset, end)),
+        'finishWrite': last,
+      };
+      late final Json result;
+      for (var attempt = 0; ; attempt++) {
+        try {
+          result = await send(chunk);
+          break;
+        } on MemosException catch (error) {
+          if (hasUid && last && {409, 500}.contains(error.status)) {
+            // A previous session may have saved the attachment before its
+            // response was lost. The server can report a duplicate as 500.
+            try {
+              return await existing();
+            } on MemosException catch (lookup) {
+              if (lookup.status != 404) rethrow;
+            }
+          }
+          if (attempt >= 2 || error.status != 503) rethrow;
+        } on TimeoutException {
+          if (attempt >= 2) rethrow;
+        } on http.ClientException {
+          if (attempt >= 2) rethrow;
+        }
+      }
+      if (int.tryParse('${result['committedSize']}') != end) {
+        throw const FormatException('Unexpected attachment upload offset');
+      }
+      if (last) {
+        return _attachment(result['attachment'] as Json, local: attachment);
+      }
+      offset = end;
+    }
   }
 
   Json _content(Memo memo, Set<MemoField> fields) => {

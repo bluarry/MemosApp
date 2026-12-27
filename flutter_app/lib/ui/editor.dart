@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 
 import '../data/memo.dart';
 import '../data/notebook.dart';
 import 'attachments.dart';
+import 'fnos_picker.dart';
 import 'markdown_view.dart';
 import 'style.dart';
 
@@ -34,6 +35,8 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   final _focus = FocusNode();
   late final _retained = [...?widget.memo?.attachments];
   late final _added = [...widget.sharedFiles];
+  late final _api = widget.book.api;
+  late final _fnos = _api?.hasFnOSGateway();
   late final _defaultVisibility = widget.book.defaultVisibility;
   late final _autosave = widget.book.preferences.autosave;
   late Memo? _persisted = widget.memo;
@@ -41,6 +44,7 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   bool _preview = false;
   bool _saving = false;
   bool _allowClose = false;
+  bool _pickingFnOS = false;
   Timer? _timer;
   Future<void>? _write;
   String? _saveError;
@@ -48,7 +52,7 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   bool get _changed =>
       _text.text != (_persisted?.content ?? '') ||
       _added.isNotEmpty ||
-      _retained.length != (_persisted?.attachments.length ?? 0) ||
+      !listEquals(_retained, _persisted?.attachments ?? const <Attachment>[]) ||
       _visibility != (_persisted?.visibility ?? _defaultVisibility);
 
   bool get _hasContent =>
@@ -65,7 +69,7 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   }
 
   void _scheduleAutosave() {
-    if (!_autosave || _saving) return;
+    if (!_autosave || _saving || _pickingFnOS) return;
     _timer?.cancel();
     if (_changed) {
       _timer = Timer(const Duration(milliseconds: 600), () async {
@@ -136,7 +140,10 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (_autosave && state == AppLifecycleState.paused && !_saving) {
+    if (_autosave &&
+        state == AppLifecycleState.paused &&
+        !_saving &&
+        !_pickingFnOS) {
       _timer?.cancel();
       unawaited(_persist(syncNow: true).catchError((Object _) {}));
     }
@@ -194,6 +201,55 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
       if (mounted) {
         notice(context, tr(context, '无法读取附件', 'Could not read attachment'));
       }
+    }
+  }
+
+  Future<void> _pickFnOS() async {
+    final api = _api;
+    if (api == null || api != widget.book.api || _attachmentsLocked) return;
+    _timer?.cancel();
+    _focus.unfocus();
+    _pickingFnOS = true;
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FnOSPicker(
+            api: api,
+            onAttachments: (attachments) {
+              if (!mounted || api != widget.book.api) return;
+              setState(() => _retained.addAll(attachments));
+            },
+            onLinks: (links) {
+              if (!mounted || api != widget.book.api) return;
+              final selection = _text.selection;
+              final text = _text.text;
+              final start = selection.isValid ? selection.start : text.length;
+              final end = selection.isValid ? selection.end : start;
+              final images = links
+                  .map((link) {
+                    final title = link.name
+                        .replaceAll(RegExp(r'[\r\n]+'), ' ')
+                        .replaceAll(r'\', r'\\')
+                        .replaceAll('[', r'\[')
+                        .replaceAll(']', r'\]');
+                    return '![$title](<${link.url}>)';
+                  })
+                  .join('\n');
+              final insertion =
+                  '${start > 0 ? '\n\n' : ''}$images${end < text.length ? '\n\n' : '\n'}';
+              _text.value = TextEditingValue(
+                text: text.replaceRange(start, end, insertion),
+                selection: TextSelection.collapsed(
+                  offset: start + insertion.length,
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    } finally {
+      _pickingFnOS = false;
+      if (mounted) _scheduleAutosave();
     }
   }
 
@@ -440,6 +496,21 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                             tooltip: tr(context, '添加附件', 'Attach a file'),
                             onPressed: _attachmentsLocked ? null : _attach,
                             icon: const Icon(Icons.attach_file_rounded),
+                          ),
+                          FutureBuilder<bool>(
+                            future: _fnos,
+                            builder: (context, snapshot) =>
+                                snapshot.data == true
+                                ? IconButton(
+                                    tooltip: tr(context, '飞牛相册', 'fnOS Photos'),
+                                    onPressed: _attachmentsLocked
+                                        ? null
+                                        : _pickFnOS,
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
                           ),
                           IconButton(
                             tooltip: tr(context, '待办项', 'Checklist item'),

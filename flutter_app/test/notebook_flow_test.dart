@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:moe_memos/data/memo.dart';
 import 'package:moe_memos/data/memos_api.dart';
 import 'package:moe_memos/data/notebook.dart';
@@ -16,8 +18,10 @@ import 'package:moe_memos/ui/settings.dart';
 import 'package:moe_memos/ui/style.dart';
 
 class _LocalNotebook extends ChangeNotifier implements Notebook {
-  _LocalNotebook({this.configured = true});
+  _LocalNotebook({this.configured = true, this.api});
   final bool configured;
+  @override
+  final MemosApi? api;
   @override
   List<Memo> memos = [];
   @override
@@ -79,8 +83,14 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
   }) async {
     final now = DateTime.now();
     final memo =
-        original?.copyWith(content: content) ??
-        Memo(id: 'new', content: content, created: now, updated: now);
+        original?.copyWith(content: content, attachments: retained) ??
+        Memo(
+          id: 'new',
+          content: content,
+          created: now,
+          updated: now,
+          attachments: retained,
+        );
     memos.removeWhere((item) => item.id == memo.id);
     memos.add(memo);
     notifyListeners();
@@ -120,6 +130,8 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
 }
 
 class _FileNotebook extends _LocalNotebook {
+  _FileNotebook({super.api});
+
   bool fail = false;
   int imageLoads = 0;
 
@@ -1029,6 +1041,78 @@ void main() {
       expect(find.text('Shared memo two', findRichText: true), findsOneWidget);
     },
   );
+
+  testWidgets('pairs fnOS and saves a selected photo as a server attachment', (
+    tester,
+  ) async {
+    var paired = false;
+    final api = MemosApi(
+      const Account(
+        'example',
+        'https://notes.example.net/',
+        'users/1',
+        'Memos',
+        ApiVersion.calendar,
+      ),
+      'token',
+      client: MockClient((request) async {
+        final Object payload;
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/file/fnos/status'):
+            payload = 'gateway';
+          case ('GET', '/file/fnos/capabilities'):
+            payload = {'bound': paired, 'library': true};
+          case ('POST', '/file/fnos/bindings'):
+            expect(jsonDecode(request.body), {'code': '123456'});
+            paired = true;
+            payload = true;
+          case ('GET', '/file/fnos/library'):
+            expect(paired, isTrue);
+            payload = {
+              'items': [
+                {'name': 'NAS photo.jpg', 'ref': 'opaque-ref'},
+              ],
+              'next': 0,
+            };
+          case ('GET', '/file/fnos/preview'):
+            return http.Response('', 404);
+          case ('POST', '/file/fnos/resolve'):
+            expect(request.url.queryParameters['ref'], 'opaque-ref');
+            payload = {
+              'name': 'attachments/nas-photo',
+              'filename': 'NAS photo.jpg',
+              'type': 'image/jpeg',
+            };
+          default:
+            fail('Unexpected request ${request.url}');
+        }
+        return http.Response(
+          jsonEncode(payload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(api.close);
+    final book = _FileNotebook(api: api);
+    await tester.pumpWidget(MaterialApp(home: NotebookHome(book: book)));
+    await _chooseQuickAction(tester, 'New memo');
+    await tester.tap(find.byTooltip('fnOS Photos'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '123456');
+    await tester.tap(find.text('Pair'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('NAS photo.jpg'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add attachments (1)'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(InputChip, 'NAS photo.jpg'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(book.memos.single.attachments.single.remote, {
+      'name': 'attachments/nas-photo',
+    });
+  });
 
   testWidgets('autosave updates the same memo and flushes on close', (
     tester,

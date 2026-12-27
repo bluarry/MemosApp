@@ -91,6 +91,7 @@ class Notebook extends ChangeNotifier {
           });
   int legacyMemoCount = 0;
   MemosApi? _api;
+  MemosApi? get api => _api;
   MemosApi? _syncApi;
   Future<void> _queue = Future.value();
   Future<void>? _sync;
@@ -559,22 +560,30 @@ class Notebook extends ChangeNotifier {
         if (original != null && (current == null || current.deleted)) {
           throw StateError('Memo removed');
         }
-        final removed =
-            original?.attachments
-                .map((item) => item.id)
-                .toSet()
-                .difference(retained.map((item) => item.id).toSet()) ??
-            <String>{};
+        final originalIds = {
+          for (final item in original?.attachments ?? const <Attachment>[])
+            item.id,
+        };
+        final removed = originalIds.difference(
+          retained.map((item) => item.id).toSet(),
+        );
         final files =
             current?.attachments.where((item) => !removed.contains(item.id)) ??
-            retained;
+            const <Attachment>[];
+        final knownIds = {...originalIds, ...files.map((item) => item.id)};
+        final references = retained
+            .where((item) => knownIds.add(item.id))
+            .toList();
         final changes = {
           ...?current?.changes,
           if (original == null || content != original.content)
             MemoField.content,
           if (original == null || visibility != original.visibility)
             MemoField.visibility,
-          if (removed.isNotEmpty || imported.isNotEmpty) MemoField.attachments,
+          if (removed.isNotEmpty ||
+              imported.isNotEmpty ||
+              references.isNotEmpty)
+            MemoField.attachments,
         };
         memo =
             (current ??
@@ -591,7 +600,7 @@ class Notebook extends ChangeNotifier {
                       ? visibility
                       : null,
                   updated: now,
-                  attachments: [...files, ...imported],
+                  attachments: [...files, ...references, ...imported],
                   pending: changes.isNotEmpty,
                   changes: changes,
                 );

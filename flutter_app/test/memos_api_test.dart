@@ -197,4 +197,153 @@ void main() {
     addTearDown(api.close);
     expect(await api.info(), (version: '0.31.0', visibility: 'PROTECTED'));
   });
+
+  test(
+    'resolves and links gateway photos through the Memos installation',
+    () async {
+      const photo = (name: '照片 #1.jpg', ref: 'opaque+ref/=');
+      const query = {'name': '照片 #1.jpg', 'ref': 'opaque+ref/='};
+      final api = MemosApi(
+        const Account('a', host, 'users/alex', 'Alex', ApiVersion.calendar),
+        'token',
+        client: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Bearer token');
+          expect(request.followRedirects, isFalse);
+          switch ((request.method, request.url.path)) {
+            case ('GET', '/notes/file/fnos/status'):
+              return jsonResponse('gateway');
+            case ('GET', '/notes/file/fnos/library'):
+              expect(request.url.queryParameters, {'offset': '30'});
+              return jsonResponse({
+                'items': [query],
+                'next': 60,
+              });
+            case ('GET', '/notes/file/fnos/preview'):
+              expect(request.url.queryParameters, query);
+              return http.Response.bytes([1, 2], 200);
+            case ('POST', '/notes/file/fnos/resolve'):
+              expect(request.url.queryParameters, query);
+              return jsonResponse({
+                'name': 'attachments/photo',
+                'filename': photo.name,
+                'type': 'image/jpeg',
+              });
+            case ('POST', '/notes/file/fnos/direct'):
+              expect(jsonDecode(request.body), {
+                'ref': photo.ref,
+                'durable': true,
+              });
+              return jsonResponse({
+                'url': 'https://nas.example/d/signed',
+                'expiresAt': 0,
+              });
+            default:
+              fail('Unexpected request ${request.url}');
+          }
+        }),
+      );
+      addTearDown(api.close);
+      expect(await api.hasFnOSGateway(), isTrue);
+      final page = await api.fnosPhotos(30);
+      expect(page.photos, [photo]);
+      expect(page.next, 60);
+      expect(await api.fnosPreview(photo), [1, 2]);
+      final attachment = await api.referenceFnOSPhoto(photo);
+      expect(attachment.remote, {'name': 'attachments/photo'});
+      expect(attachment.path, isNull);
+      expect(
+        Uri.decodeComponent(Uri.parse(attachment.url!).path),
+        '/notes/file/attachments/photo/${photo.name}',
+      );
+      expect(
+        await api.fnosDirectLink(photo: photo),
+        Uri.parse('https://nas.example/d/signed'),
+      );
+    },
+  );
+
+  test('uploads bounded chunks and retries the same final write', () async {
+    var finalAttempts = 0;
+    final api = MemosApi(
+      const Account('a', host, 'users/alex', 'Alex', ApiVersion.calendar),
+      'token',
+      client: MockClient((request) async {
+        expect(request.url.path, '/notes/api/attachments:upload');
+        final body = jsonDecode(request.body) as Json;
+        if (body.containsKey('spec')) {
+          expect(body['spec'], {
+            'attachmentId': 'file-1',
+            'attachment': {'filename': 'test.png', 'type': 'image/png'},
+            'totalSize': '4',
+          });
+          return jsonResponse({
+            'uploadId': 'session',
+            'committedSize': '0',
+            'maxChunkSize': 3,
+          });
+        }
+        expect(body['uploadId'], 'session');
+        if (body['writeOffset'] == '0') {
+          expect(body['finishWrite'], isFalse);
+          expect(base64Decode(body['data'] as String), [1, 2, 3]);
+          return jsonResponse({'committedSize': '3'});
+        }
+        expect(body['writeOffset'], '3');
+        expect(body['finishWrite'], isTrue);
+        expect(base64Decode(body['data'] as String), [4]);
+        if (++finalAttempts == 1) return http.Response('', 503);
+        return jsonResponse({
+          'committedSize': '4',
+          'attachment': {
+            'name': 'attachments/file-1',
+            'filename': 'test.png',
+            'type': 'image/png',
+          },
+        });
+      }),
+    );
+    addTearDown(api.close);
+    final uploaded = await api.upload(
+      const Attachment(
+        id: 'file-1',
+        name: 'test.png',
+        type: 'image/png',
+        path: 'file-1',
+      ),
+      base64Decode('AQIDBA=='),
+    );
+    expect(uploaded.remote, {'name': 'attachments/file-1'});
+    expect(uploaded.path, 'file-1');
+    expect(finalAttempts, 2);
+  });
+
+  test(
+    'keeps inline upload compatibility when the chunk route is unavailable',
+    () async {
+      final api = MemosApi(
+        const Account('a', host, 'users/alex', 'Alex', ApiVersion.calendar),
+        'token',
+        client: MockClient((request) async {
+          if (request.url.path == '/notes/api/attachments:upload' ||
+              request.url.path == '/notes/file/fnos/status') {
+            return http.Response('', 404);
+          }
+          expect(request.url.path, '/notes/api/attachments');
+          expect(jsonDecode(request.body), {
+            'filename': 'test.png',
+            'type': 'image/png',
+            'content': 'AQIDBA==',
+          });
+          return jsonResponse({'name': 'attachments/server-id'});
+        }),
+      );
+      addTearDown(api.close);
+      expect(await api.hasFnOSGateway(), isFalse);
+      final uploaded = await api.upload(
+        const Attachment(id: 'file-1', name: 'test.png', type: 'image/png'),
+        base64Decode('AQIDBA=='),
+      );
+      expect(uploaded.remote, {'name': 'attachments/server-id'});
+    },
+  );
 }

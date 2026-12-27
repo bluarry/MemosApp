@@ -96,6 +96,7 @@ class MemoMarkdown extends StatelessWidget {
             uri.toString(),
             height: 200,
             fit: BoxFit.contain,
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
             semanticLabel: alt,
             errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined),
           ),
