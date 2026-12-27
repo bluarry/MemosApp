@@ -42,6 +42,15 @@ class ClientCertificate {
 }
 
 typedef MemoPage = ({List<Memo> memos, String? next});
+typedef BookmarkSnapshot = ({Memo memo, bool liveOnly});
+typedef BookmarkPage = ({List<BookmarkSnapshot> snapshots, String? next});
+typedef MemoProfile = ({
+  String name,
+  String username,
+  String label,
+  String? avatar,
+  String description,
+});
 typedef ServerInfo = ({String? version, String? visibility});
 typedef FnOSCapabilities = ({
   bool bound,
@@ -68,6 +77,9 @@ class MemosApi {
   final http.Client _client;
   final http.Client? _externalClient;
   bool get legacy => account.api == ApiVersion.legacy;
+  bool get calendar => account.api == ApiVersion.calendar;
+  Future<bool>? _moments;
+  final _profiles = <String, Future<MemoProfile>>{};
   String get _prefix => account.api == ApiVersion.calendar ? 'api/' : 'api/v1/';
   String get _memos => legacy ? 'memo' : 'memos';
   Uri get base => Uri.parse(account.url);
@@ -195,6 +207,20 @@ class MemosApi {
   String _memoPath(String id) =>
       '$_memos/${Uri.encodeComponent(id.split('/').last)}';
 
+  String _userPath(String name) =>
+      'users/${Uri.encodeComponent(name.split('/').last)}';
+
+  String? _next(Json json, String? cursor) {
+    final next = json['nextPageToken'] as String?;
+    return next == null || next.isEmpty || next == cursor ? null : next;
+  }
+
+  MemoReaction _reaction(Json json) => (
+    name: json['name'] as String? ?? '',
+    creator: json['creator'] as String? ?? '',
+    type: json['reactionType'] as String? ?? '',
+  );
+
   DateTime _date(dynamic value) {
     if (value is num) {
       return DateTime.fromMillisecondsSinceEpoch(
@@ -251,15 +277,31 @@ class MemosApi {
               .map(_attachment)
               .toList(),
       serverTags: (json['tags'] as List? ?? []).cast<String>(),
-      author: (json['creatorName'] ?? json['creator'])
-          ?.toString()
-          .split('/')
-          .last,
+      author:
+          json['creatorName']?.toString() ??
+          json['creator']?.toString().split('/').last,
       location: json['location'] as Json?,
+      creator: json['creator']?.toString(),
+      parent: switch (json['parent']) {
+        final String parent when parent.isNotEmpty => parent,
+        _ => null,
+      },
+      space: json['space'] as String?,
+      reactions: calendar
+          ? (json['reactions'] as List? ?? [])
+                .cast<Json>()
+                .map(_reaction)
+                .toList()
+          : const [],
+      commentCount: json['commentCount'] as int? ?? 0,
+      bookmarked: json['bookmarked'] == true,
     );
   }
 
-  Future<List<Memo>> list({bool archived = false}) async {
+  Future<List<Memo>> list({
+    bool archived = false,
+    bool includeComments = false,
+  }) async {
     if (legacy) {
       final response = await _request(
         'GET',
@@ -290,7 +332,11 @@ class MemosApi {
       final rows = (response['memos'] as List? ?? []).cast<Json>();
       memos.addAll(
         rows
-            .where((row) => (row['parent'] as String? ?? '').isEmpty)
+            .where(
+              (row) =>
+                  (calendar && includeComments) ||
+                  (row['parent'] as String? ?? '').isEmpty,
+            )
             .map(_memo),
       );
       cursor = response['nextPageToken'] as String? ?? '';
@@ -299,7 +345,7 @@ class MemosApi {
     return memos;
   }
 
-  Future<MemoPage> explore([String? cursor]) async {
+  Future<MemoPage> explore([String? cursor, bool moments = false]) async {
     const size = 20;
     if (legacy) {
       final offset = int.parse(cursor ?? '0');
@@ -325,7 +371,11 @@ class MemosApi {
               _memos,
               query: {
                 'pageSize': '$size',
-                'filter': 'visibility in ["PUBLIC", "PROTECTED"]',
+                'filter': moments
+                    ? 'parent == null'
+                    : 'visibility in ["PUBLIC", "PROTECTED"]',
+                if (moments) 'state': 'NORMAL',
+                if (moments) 'orderBy': 'create_time desc',
                 'pageToken': ?cursor,
               },
             )
@@ -338,6 +388,204 @@ class MemosApi {
           .map(_memo)
           .toList(),
       next: next == null || next.isEmpty || next == cursor ? null : next,
+    );
+  }
+
+  Future<MemoPage> _socialMemos(
+    String filter,
+    String order,
+    int size,
+    String? cursor,
+  ) async {
+    final response =
+        await _request(
+              'GET',
+              _memos,
+              query: {
+                'state': 'NORMAL',
+                'filter': filter,
+                'orderBy': order,
+                'pageSize': '$size',
+                'pageToken': ?cursor,
+              },
+            )
+            as Json;
+    return (
+      memos: (response['memos'] as List? ?? [])
+          .cast<Json>()
+          .map(_memo)
+          .toList(),
+      next: _next(response, cursor),
+    );
+  }
+
+  Future<MemoPage> comments(String parent, [String? cursor]) async {
+    final page = await _socialMemos(
+      'parent == ${jsonEncode(parent)}',
+      'create_time asc',
+      3,
+      cursor,
+    );
+    return (
+      memos: page.memos.where((memo) => memo.parent == parent).toList(),
+      next: page.next,
+    );
+  }
+
+  Future<MemoPage> authorMemos(String user, [String? cursor]) async {
+    final page = await _socialMemos(
+      'creator == ${jsonEncode(user)} && parent == null',
+      'pinned desc, create_time desc',
+      20,
+      cursor,
+    );
+    return (
+      memos: page.memos
+          .where((memo) => memo.parent == null && memo.creator == user)
+          .toList(),
+      next: page.next,
+    );
+  }
+
+  Future<Memo> getMemo(String id) async =>
+      _memo(await _request('GET', _memoPath(id)) as Json);
+
+  Future<MemoReaction> like(String id) async => _reaction(
+    await _request(
+          'POST',
+          '${_memoPath(id)}/reactions',
+          body: {
+            'reaction': {'reactionType': '👍'},
+          },
+        )
+        as Json,
+  );
+
+  Future<void> unlike(String id, MemoReaction reaction) async {
+    final name = reaction.name.split('/');
+    if (reaction.creator != account.user ||
+        reaction.type != '👍' ||
+        name.length != 4 ||
+        name[0] != 'memos' ||
+        name[1] != id.split('/').last ||
+        name[2] != 'reactions' ||
+        name[3].isEmpty) {
+      throw const FormatException('Invalid like');
+    }
+    try {
+      await _request(
+        'DELETE',
+        '${_memoPath(id)}/reactions/${Uri.encodeComponent(name.last)}',
+      );
+    } on MemosException catch (error) {
+      if (error.status != 404) rethrow;
+    }
+  }
+
+  Future<void> setBookmarked(String id, bool value) async {
+    if (!await supportsMoments()) throw const MemosException(501);
+    await _request(
+      'PATCH',
+      _memoPath(id),
+      query: {'updateMask': 'bookmarked'},
+      body: {'bookmarked': value},
+    );
+  }
+
+  Future<BookmarkPage> bookmarks({
+    String query = '',
+    String? cursor,
+    int size = 20,
+  }) async {
+    final result = await _request(
+      'GET',
+      'memos:bookmarkSnapshots',
+      query: {
+        'pageSize': '$size',
+        'pageToken': ?cursor,
+        if (query.isNotEmpty) 'query': query,
+      },
+    );
+    if (result is! Json || result['snapshots'] is! List) {
+      throw const FormatException('Invalid bookmark response');
+    }
+    return (
+      snapshots: [
+        for (final row in (result['snapshots'] as List).cast<Json>())
+          (memo: _memo(row), liveOnly: row['liveOnly'] == true),
+      ],
+      next: _next(result, cursor),
+    );
+  }
+
+  Future<bool> supportsMoments() =>
+      calendar ? _moments ??= _probeMoments() : Future.value(false);
+
+  Future<bool> _probeMoments() async {
+    try {
+      await bookmarks(size: 1);
+      return true;
+    } on MemosException catch (error) {
+      if ({404, 405, 410, 501}.contains(error.status)) return false;
+    } on FormatException {
+      // A reverse proxy may return a frontend page for unknown REST routes.
+      return false;
+    } catch (_) {
+      // Recheck after a transient failure.
+    }
+    _moments = null;
+    return false;
+  }
+
+  Future<void> deleteBookmark(String id) async {
+    await _request('DELETE', '${_memoPath(id)}/bookmarkSnapshot');
+  }
+
+  Future<MemoProfile> profile(String user) {
+    if (_profiles.length >= 200 && !_profiles.containsKey(user)) {
+      _profiles.clear();
+    }
+    return _profiles[user] ??= _loadProfile(user).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      _profiles.remove(user);
+      Error.throwWithStackTrace(error, stack);
+    });
+  }
+
+  Future<MemoProfile> _loadProfile(String user) async {
+    final json = await _request('GET', _userPath(user)) as Json;
+    final username = json['username'] as String? ?? user.split('/').last;
+    final displayName = json['displayName'] as String?;
+    final avatar = json['avatarUrl'] as String?;
+    return (
+      name: user,
+      username: username,
+      label: displayName == null || displayName.isEmpty
+          ? username
+          : displayName,
+      avatar: avatar == null || avatar.isEmpty ? null : avatar,
+      description: json['description'] as String? ?? '',
+    );
+  }
+
+  String get _general => '${_userPath(account.user)}/settings/GENERAL';
+
+  Future<String> cover() async {
+    final json = await _request('GET', _general) as Json;
+    return (json['generalSetting'] as Json?)?['coverUrl'] as String? ?? '';
+  }
+
+  Future<void> updateCover(String url) async {
+    if (!await supportsMoments()) throw const MemosException(501);
+    await _request(
+      'PATCH',
+      _general,
+      query: {'updateMask': 'coverUrl'},
+      body: {
+        'generalSetting': {'coverUrl': url},
+      },
     );
   }
 
@@ -622,20 +870,44 @@ class MemosApi {
   };
 
   Future<String> create(Memo memo) async {
-    final json =
-        await _request(
-              'POST',
-              _memos,
-              body: {
-                ..._content(memo, MemoField.values.toSet()),
-                if (legacy)
-                  'createdTs': memo.created.millisecondsSinceEpoch ~/ 1000
-                else
-                  'createTime': memo.created.toUtc().toIso8601String(),
-                if (!legacy && memo.location != null) 'location': memo.location,
-              },
-            )
-            as Json;
+    final parent = memo.parent;
+    if (parent != null && !await supportsMoments()) {
+      throw const MemosException(501);
+    }
+    Json json;
+    try {
+      json =
+          await _request(
+                'POST',
+                _memos,
+                query: parent == null ? null : {'memoId': memo.id},
+                body: {
+                  ..._content(memo, MemoField.values.toSet()),
+                  'parent': ?parent,
+                  if (parent != null && memo.visibility == 'SPACE')
+                    'space': memo.space,
+                  if (legacy)
+                    'createdTs': memo.created.millisecondsSinceEpoch ~/ 1000
+                  else
+                    'createTime': memo.created.toUtc().toIso8601String(),
+                  if (!legacy && memo.location != null)
+                    'location': memo.location,
+                },
+              )
+              as Json;
+    } on MemosException catch (error) {
+      // The create may have committed before a connection failure. A stable
+      // client UID makes replay safe; verify ownership and parent on conflict.
+      if (parent == null || error.status != 409) rethrow;
+      final existing = await getMemo(memo.id);
+      if (existing.parent != parent || existing.creator != account.user) {
+        rethrow;
+      }
+      return existing.remoteId!;
+    }
+    if (parent != null && json['parent'] != parent) {
+      throw const FormatException('Server did not return the comment parent');
+    }
     final id = json[legacy ? 'id' : 'name']?.toString();
     if (id == null || id.isEmpty) throw const FormatException();
     return id;

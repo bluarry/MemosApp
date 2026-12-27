@@ -7,11 +7,14 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart';
 
 import 'data/memo.dart';
+import 'data/memos_api.dart';
 import 'data/notebook.dart';
 import 'ui/attachment_library.dart';
 import 'ui/editor.dart';
 import 'ui/explore.dart';
 import 'ui/memo_card.dart';
+import 'ui/moment_profile.dart';
+import 'ui/moments.dart';
 import 'ui/quick_actions.dart';
 import 'ui/settings.dart';
 import 'ui/style.dart';
@@ -94,11 +97,16 @@ class _NotebookHomeState extends State<NotebookHome>
   bool _searching = false;
   bool _quickActionsOpen = false;
   bool _receiving = false;
+  bool _savedMoments = false;
+  MemosApi? _momentsApi;
+  Future<bool>? _momentsSupported;
 
   @override
   void initState() {
     super.initState();
     _lastScope = book.scope;
+    _momentsApi = book.api;
+    _momentsSupported = _momentsApi?.supportsMoments();
     _tab = book.navigationTabs.first;
     book.addListener(_notebookChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -112,6 +120,13 @@ class _NotebookHomeState extends State<NotebookHome>
     final tabs = book.navigationTabs;
     final scopeChanged = _lastScope != book.scope;
     _lastScope = book.scope;
+    if (_momentsApi != book.api || scopeChanged) {
+      setState(() {
+        _momentsApi = book.api;
+        _momentsSupported = _momentsApi?.supportsMoments();
+        _savedMoments = false;
+      });
+    }
     if (!tabs.contains(_tab)) {
       _select(tabs.first);
     } else if (scopeChanged) {
@@ -226,7 +241,9 @@ class _NotebookHomeState extends State<NotebookHome>
       final colors = Theme.of(context).colorScheme;
       final tabs = book.navigationTabs;
       final active = book.memos
-          .where((memo) => !memo.deleted && !memo.archived)
+          .where(
+            (memo) => !memo.deleted && !memo.archived && memo.parent == null,
+          )
           .toList();
       final notebookName = account.label;
       final search = _search.text.trim().toLowerCase();
@@ -294,7 +311,7 @@ class _NotebookHomeState extends State<NotebookHome>
             children: [
               Center(
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 792),
+                  constraints: const BoxConstraints(maxWidth: 704),
                   child: Column(
                     children: [
                       if (book.syncing)
@@ -385,6 +402,19 @@ class _NotebookHomeState extends State<NotebookHome>
                             search: search,
                             openSettings: _openSettings,
                           ),
+                          NotebookTab.timeline => FutureBuilder<bool>(
+                            key: ObjectKey(_momentsApi),
+                            future: _momentsSupported,
+                            builder: (context, snapshot) => _personalFeed(
+                              heading,
+                              notebookName,
+                              active,
+                              search,
+                              moments: snapshot.data == true
+                                  ? _momentsApi
+                                  : null,
+                            ),
+                          ),
                           _ => _personalFeed(
                             heading,
                             notebookName,
@@ -416,14 +446,18 @@ class _NotebookHomeState extends State<NotebookHome>
     String heading,
     String notebookName,
     List<Memo> active,
-    String search,
-  ) {
+    String search, {
+    MemosApi? moments,
+  }) {
     final timeline = _tab == NotebookTab.timeline;
     final archived = _tab == NotebookTab.archive;
     final notes =
         (archived || (search.isNotEmpty && book.preferences.searchArchived)
                 ? book.memos.where(
-                    (memo) => !memo.deleted && (!archived || memo.archived),
+                    (memo) =>
+                        memo.parent == null &&
+                        !memo.deleted &&
+                        (!archived || memo.archived),
                   )
                 : active)
             .where(
@@ -466,17 +500,108 @@ class _NotebookHomeState extends State<NotebookHome>
         : showTags
         ? tr(context, '笔记中还没有标签', 'No tags yet')
         : tr(context, '还没有笔记', 'Your notebook is empty');
+    final profile = moments == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MomentProfileHeader(
+                key: ObjectKey(moments),
+                api: moments,
+                user: moments.account.user,
+                fallback: notebookName,
+              ),
+              MomentsTabs(
+                saved: _savedMoments,
+                onChanged: (value) => setState(() => _savedMoments = value),
+                trailing: _savedMoments
+                    ? null
+                    : IconButton(
+                        tooltip: tr(context, '按日期筛选', 'Filter by date'),
+                        icon: const Icon(
+                          Icons.calendar_today_outlined,
+                          size: 18,
+                        ),
+                        onPressed: () async {
+                          final now = DateTime.now();
+                          final first = active.fold<DateTime>(
+                            now,
+                            (date, memo) =>
+                                memo.created.toLocal().isBefore(date)
+                                ? memo.created.toLocal()
+                                : date,
+                          );
+                          final last = active.fold<DateTime>(
+                            now,
+                            (date, memo) => memo.created.toLocal().isAfter(date)
+                                ? memo.created.toLocal()
+                                : date,
+                          );
+                          final selected = _day;
+                          final day = await showDatePicker(
+                            context: context,
+                            firstDate: first,
+                            lastDate: last,
+                            initialDate:
+                                selected != null &&
+                                    !DateUtils.dateOnly(
+                                      selected,
+                                    ).isBefore(DateUtils.dateOnly(first)) &&
+                                    !DateUtils.dateOnly(
+                                      selected,
+                                    ).isAfter(DateUtils.dateOnly(last))
+                                ? selected
+                                : now,
+                          );
+                          if (day != null && mounted && book.api == moments) {
+                            setState(() => _day = day);
+                          }
+                        },
+                      ),
+              ),
+            ],
+          );
+    if (moments != null && _savedMoments) {
+      return MomentBookmarks(
+        key: ObjectKey(moments),
+        book: book,
+        api: moments,
+        header: profile!,
+      );
+    }
+    void selectTag(String tag) {
+      if (archived) {
+        setState(() => _tag = tag);
+      } else {
+        _select(
+          book.navigationTabs.contains(NotebookTab.tags)
+              ? NotebookTab.tags
+              : _tab,
+          tag: tag,
+        );
+      }
+    }
+
     final content = CustomScrollView(
       key: PageStorageKey('${_tab.name}-${book.scope}'),
       physics: notebookListPhysics,
       slivers: [
         SliverPadding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          padding: EdgeInsets.fromLTRB(
+            moments == null ? 20 : 12,
+            10,
+            moments == null ? 20 : 12,
+            0,
+          ),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (timeline && !_searching) ...[
+                if (profile != null) ...[
+                  profile,
+                  if (!_searching)
+                    MomentComposer(key: ObjectKey(moments), book: book),
+                ] else if (timeline && !_searching) ...[
                   _ActivityPanel(
                     name: notebookName,
                     memos: active,
@@ -487,13 +612,14 @@ class _NotebookHomeState extends State<NotebookHome>
                   ),
                   const SizedBox(height: 23),
                 ],
-                Text(
-                  heading,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.6,
+                if (profile == null)
+                  Text(
+                    heading,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -.6,
+                    ),
                   ),
-                ),
                 if (_tag != null || _day != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
@@ -561,26 +687,30 @@ class _NotebookHomeState extends State<NotebookHome>
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            padding: EdgeInsets.fromLTRB(
+              moments == null ? 20 : 12,
+              0,
+              moments == null ? 20 : 12,
+              20,
+            ),
             sliver: SliverList.separated(
               itemCount: notes.length,
-              itemBuilder: (context, index) => MemoCard(
-                key: ValueKey(notes[index].id),
-                memo: notes[index],
-                book: book,
-                onTag: (tag) {
-                  if (archived) {
-                    setState(() => _tag = tag);
-                  } else {
-                    _select(
-                      book.navigationTabs.contains(NotebookTab.tags)
-                          ? NotebookTab.tags
-                          : _tab,
-                      tag: tag,
-                    );
-                  }
-                },
-              ),
+              itemBuilder: (context, index) => moments != null
+                  ? MomentCard(
+                      key: ValueKey(notes[index].id),
+                      book: book,
+                      api: moments,
+                      memo: notes[index],
+                      readOnly: false,
+                      showPin: true,
+                      onTag: selectTag,
+                    )
+                  : MemoCard(
+                      key: ValueKey(notes[index].id),
+                      memo: notes[index],
+                      book: book,
+                      onTag: selectTag,
+                    ),
               separatorBuilder: (_, _) => const SizedBox(height: 10),
             ),
           ),
@@ -589,7 +719,15 @@ class _NotebookHomeState extends State<NotebookHome>
         ),
       ],
     );
-    return RefreshIndicator(onRefresh: book.sync, child: content);
+    return RefreshIndicator(
+      onRefresh: () async {
+        if (timeline && moments == null && _momentsApi != null) {
+          setState(() => _momentsSupported = _momentsApi?.supportsMoments());
+        }
+        await book.sync();
+      },
+      child: content,
+    );
   }
 }
 

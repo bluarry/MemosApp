@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -103,16 +104,78 @@ class AttachmentStrip extends StatelessWidget {
   );
 }
 
+class MomentGallery extends StatelessWidget {
+  const MomentGallery(this.book, this.files, {super.key});
+  final Notebook book;
+  final List<Attachment> files;
+
+  @override
+  Widget build(BuildContext context) {
+    final images = files.where((file) => file.isImage).toList();
+    final others = files.where((file) => !file.isImage).toList();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final count = images.length;
+        final columns = count == 2 ? 2 : 3;
+        final tile = count == 1
+            ? math.min(box.maxWidth, 294.0)
+            : math.min((box.maxWidth - (columns - 1) * 5) / columns, 115.0);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            if (images.isNotEmpty)
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  for (final file in images.take(9))
+                    SizedBox.square(
+                      dimension: math.max(tile, 0),
+                      child: AttachmentThumbnail(
+                        key: ValueKey(file.id),
+                        book: book,
+                        file: file,
+                        radius: 6,
+                      ),
+                    ),
+                ],
+              ),
+            if (others.isNotEmpty)
+              AttachmentStrip(book, others, thumbnail: true),
+            if (count > 9)
+              TextButton(
+                onPressed: () => showModalBottomSheet<void>(
+                  context: context,
+                  showDragHandle: true,
+                  builder: (_) => SafeArea(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(12),
+                      child: AttachmentStrip(book, images),
+                    ),
+                  ),
+                ),
+                child: Text('+${count - 9}'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 class AttachmentThumbnail extends StatefulWidget {
   const AttachmentThumbnail({
     super.key,
     required this.book,
     required this.file,
     this.source,
+    this.radius = 12,
   });
   final Notebook book;
   final Attachment file;
   final WidgetBuilder? source;
+  final double radius;
 
   @override
   State<AttachmentThumbnail> createState() => _AttachmentThumbnailState();
@@ -146,7 +209,7 @@ class _AttachmentThumbnailState extends State<AttachmentThumbnail> {
         initialBytes: bytes,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(widget.radius),
         child: ColoredBox(
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           child: image,

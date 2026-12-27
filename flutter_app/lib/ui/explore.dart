@@ -6,6 +6,8 @@ import '../data/memo.dart';
 import '../data/memos_api.dart';
 import '../data/notebook.dart';
 import 'memo_card.dart';
+import 'moment_profile.dart';
+import 'moments.dart';
 import 'style.dart';
 
 class ExploreFeed extends StatefulWidget {
@@ -30,6 +32,7 @@ class _ExploreFeedState extends State<ExploreFeed> {
   String? _next;
   bool _loading = false;
   Object? _error;
+  bool _moments = false, _saved = false;
 
   @override
   void initState() {
@@ -45,9 +48,15 @@ class _ExploreFeedState extends State<ExploreFeed> {
       _error = null;
     });
     try {
-      final page = await widget.book.explore(cursor);
-      if (!mounted) return;
+      final api = widget.book.api;
+      final moments = refresh
+          ? (await api?.supportsMoments() ?? false)
+          : _moments;
+      if (!mounted || widget.book.api != api) return;
+      final page = await widget.book.explore(cursor, moments);
+      if (!mounted || widget.book.api != api) return;
       setState(() {
+        _moments = moments;
         if (refresh) {
           _memos.clear();
           _usedCursors.clear();
@@ -69,6 +78,34 @@ class _ExploreFeedState extends State<ExploreFeed> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final connected = widget.book.account != null;
+    final api = _moments ? widget.book.api : null;
+    final header = api == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MomentsBanner(
+                widget.book,
+                onPublished: () => unawaited(_load(refresh: true)),
+              ),
+              MomentsTabs(
+                saved: _saved,
+                onChanged: (saved) {
+                  if (_saved == saved) return;
+                  setState(() => _saved = saved);
+                  if (!saved) unawaited(_load(refresh: true));
+                },
+              ),
+            ],
+          );
+    if (_saved && api != null) {
+      return MomentBookmarks(
+        key: ObjectKey(api),
+        book: widget.book,
+        api: api,
+        header: header!,
+      );
+    }
     final notes = _memos.values
         .where((memo) => memo.content.toLowerCase().contains(widget.search))
         .toList();
@@ -93,10 +130,16 @@ class _ExploreFeedState extends State<ExploreFeed> {
         },
         child: ListView.builder(
           physics: notebookListPhysics,
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, quickActionsClearance),
+          padding: EdgeInsets.fromLTRB(
+            api == null ? 20 : 12,
+            10,
+            api == null ? 20 : 12,
+            quickActionsClearance,
+          ),
           itemCount: notes.length + 2,
           itemBuilder: (context, index) {
             if (index == 0) {
+              if (header != null) return header;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: Text(
@@ -112,7 +155,9 @@ class _ExploreFeedState extends State<ExploreFeed> {
               return Padding(
                 key: ValueKey(memo.id),
                 padding: const EdgeInsets.only(bottom: 10),
-                child: MemoCard(memo: memo, book: widget.book, readOnly: true),
+                child: api == null
+                    ? MemoCard(memo: memo, book: widget.book, readOnly: true)
+                    : MomentCard(memo: memo, book: widget.book, api: api),
               );
             }
             if (!connected) {

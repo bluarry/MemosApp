@@ -71,25 +71,30 @@ extension NotebookTabDisplay on NotebookTab {
 ThemeData notebookTheme(Brightness brightness) {
   final dark = brightness == Brightness.dark;
   final colors = ColorScheme.fromSeed(
-    seedColor: const Color(0xff456250),
+    seedColor: const Color(0xff067a3d),
     brightness: brightness,
-    surface: dark ? const Color(0xff151c18) : const Color(0xfff5f5ec),
+    surface: dark ? const Color(0xff202322) : const Color(0xffffffff),
+    primary: dark ? const Color(0xff85d7a1) : const Color(0xff067a3d),
   );
   return ThemeData(
     useMaterial3: true,
     colorScheme: colors,
-    scaffoldBackgroundColor: colors.surface,
+    scaffoldBackgroundColor: dark
+        ? const Color(0xff141715)
+        : const Color(0xffededed),
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
       scrolledUnderElevation: 0,
     ),
     cardTheme: CardThemeData(
       margin: EdgeInsets.zero,
-      elevation: 0,
-      color: dark ? const Color(0xff202a23) : const Color(0xfffdfdf7),
+      elevation: .6,
+      shadowColor: Colors.black26,
+      surfaceTintColor: Colors.transparent,
+      color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .46)),
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: .20)),
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -99,9 +104,9 @@ ThemeData notebookTheme(Brightness brightness) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: colors.surfaceContainerLow,
+      fillColor: colors.surface,
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(9),
         borderSide: BorderSide.none,
       ),
     ),

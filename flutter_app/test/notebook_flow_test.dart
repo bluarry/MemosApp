@@ -13,7 +13,10 @@ import 'package:moe_memos/data/memo.dart';
 import 'package:moe_memos/data/memos_api.dart';
 import 'package:moe_memos/data/notebook.dart';
 import 'package:moe_memos/main.dart';
+import 'package:moe_memos/ui/attachments.dart';
 import 'package:moe_memos/ui/markdown_view.dart';
+import 'package:moe_memos/ui/moment_profile.dart';
+import 'package:moe_memos/ui/moments.dart';
 import 'package:moe_memos/ui/settings.dart';
 import 'package:moe_memos/ui/style.dart';
 
@@ -80,6 +83,7 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
     List<Attachment> retained,
     List<PickedAttachment> added, {
     bool syncNow = true,
+    Memo? replyTo,
   }) async {
     final now = DateTime.now();
     final memo =
@@ -90,6 +94,7 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
           created: now,
           updated: now,
           attachments: retained,
+          parent: replyTo?.remoteId,
         );
     memos.removeWhere((item) => item.id == memo.id);
     memos.add(memo);
@@ -220,7 +225,7 @@ class _ServerNotebook extends _LocalNotebook {
   }
 
   @override
-  Future<MemoPage> explore([String? cursor]) async {
+  Future<MemoPage> explore([String? cursor, bool moments = false]) async {
     final now = DateTime.now();
     final text = cursor == null ? 'Shared memo one' : 'Shared memo two';
     return (
@@ -1058,6 +1063,8 @@ void main() {
       client: MockClient((request) async {
         final Object payload;
         switch ((request.method, request.url.path)) {
+          case ('GET', '/api/memos:bookmarkSnapshots'):
+            return http.Response('', 404);
           case ('GET', '/file/fnos/status'):
             payload = 'gateway';
           case ('GET', '/file/fnos/capabilities'):
@@ -1113,6 +1120,145 @@ void main() {
       'name': 'attachments/nas-photo',
     });
   });
+
+  testWidgets(
+    'Moments fits a narrow phone and queues only submitted comments',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final api = MemosApi(
+        const Account(
+          'example',
+          'https://notes.example.net/',
+          'users/1',
+          'Memos',
+          ApiVersion.calendar,
+        ),
+        'test',
+        client: MockClient((request) async {
+          final Object payload;
+          switch (request.url.path) {
+            case '/api/memos:bookmarkSnapshots':
+              payload = {'snapshots': []};
+            case '/api/users/1':
+              payload = {'username': 'alex', 'displayName': 'Alex'};
+            case '/api/users/1/settings/GENERAL':
+              payload = {'generalSetting': {}};
+            case '/api/memos':
+              expect(
+                request.url.queryParameters['filter'],
+                'parent == "memos/moment"',
+              );
+              payload = {'memos': []};
+            default:
+              return http.Response('', 404);
+          }
+          return http.Response(jsonEncode(payload), 200);
+        }),
+      );
+      addTearDown(api.close);
+      final now = DateTime.now();
+      final book = _FileNotebook(api: api)
+        ..preferences = const NotebookPreferences(autosave: true)
+        ..memos = [
+          Memo(
+            id: 'moment',
+            remoteId: 'memos/moment',
+            creator: 'users/1',
+            content: 'An afternoon outside',
+            created: now,
+            updated: now,
+            visibility: 'PUBLIC',
+            attachments: const [
+              Attachment(id: 'photo', name: 'Outside.jpg', type: 'image/jpeg'),
+            ],
+          ),
+        ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: notebookTheme(Brightness.light),
+          home: NotebookHome(book: book),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(MomentProfileHeader), findsOneWidget);
+      expect(find.byType(MomentComposer), findsOneWidget);
+      expect(find.text('My bookmarks'), findsOneWidget);
+      final image = find.byType(AttachmentThumbnail);
+      expect(tester.getSize(image).width, greaterThan(230));
+      expect(tester.getSize(image).width, tester.getSize(image).height);
+      final comments = find.text('Comments');
+      await tester.ensureVisible(comments);
+      await tester.pumpAndSettle();
+      await tester.tap(comments);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'A reply');
+      await tester.pump(const Duration(seconds: 1));
+      expect(book.memos, hasLength(1));
+      await tester.tap(find.text('Post comment'));
+      await tester.pumpAndSettle();
+      expect(
+        book.memos.singleWhere((m) => m.parent != null).parent,
+        'memos/moment',
+      );
+      expect(find.byType(MomentCard), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'shows a saved snapshot after the original becomes inaccessible',
+    (tester) async {
+      final api = MemosApi(
+        const Account(
+          'example',
+          'https://notes.example.net/',
+          'users/1',
+          'Memos',
+          ApiVersion.calendar,
+        ),
+        'test',
+        client: MockClient((request) async {
+          final Object payload;
+          switch (request.url.path) {
+            case '/api/memos:bookmarkSnapshots':
+              payload = {
+                'snapshots': [
+                  {
+                    'name': 'memos/private-now',
+                    'content': 'Kept this version',
+                    'creatorName': 'Friend',
+                  },
+                ],
+              };
+            case '/api/users/1':
+              payload = {'username': 'alex'};
+            case '/api/users/1/settings/GENERAL':
+              payload = {'generalSetting': {}};
+            case '/api/memos/private-now':
+              return http.Response('', 403);
+            default:
+              fail('Unexpected request ${request.url.path}');
+          }
+          return http.Response(jsonEncode(payload), 200);
+        }),
+      );
+      addTearDown(api.close);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NotebookHome(book: _LocalNotebook(api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My bookmarks'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kept this version'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved version'), findsOneWidget);
+      expect(find.text('The original is no longer available'), findsOneWidget);
+      expect(find.text('Latest version'), findsNothing);
+    },
+  );
 
   testWidgets('autosave updates the same memo and flushes on close', (
     tester,

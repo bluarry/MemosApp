@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 
 import '../data/memo.dart';
+import '../data/memos_api.dart';
 import '../data/notebook.dart';
 import 'attachments.dart';
 import 'fnos_picker.dart';
@@ -18,9 +19,15 @@ class MemoEditor extends StatefulWidget {
     this.memo,
     this.sharedText,
     this.sharedFiles = const [],
+    this.replyTo,
+    this.newVisibility,
+    this.returnSuccess = false,
   });
   final Notebook book;
   final Memo? memo;
+  final Memo? replyTo;
+  final String? newVisibility;
+  final bool returnSuccess;
   final String? sharedText;
   final List<PickedAttachment> sharedFiles;
 
@@ -35,10 +42,15 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   final _focus = FocusNode();
   late final _retained = [...?widget.memo?.attachments];
   late final _added = [...widget.sharedFiles];
-  late final _api = widget.book.api;
+  late final MemosApi? _api;
   late final _fnos = _api?.hasFnOSGateway();
-  late final _defaultVisibility = widget.book.defaultVisibility;
-  late final _autosave = widget.book.preferences.autosave;
+  late final _defaultVisibility =
+      widget.replyTo?.visibility ??
+      widget.newVisibility ??
+      widget.book.defaultVisibility;
+  late final _autosave =
+      widget.replyTo == null && widget.book.preferences.autosave;
+  late final String _scope;
   late Memo? _persisted = widget.memo;
   late String _visibility = widget.memo?.visibility ?? _defaultVisibility;
   bool _preview = false;
@@ -63,6 +75,8 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    _api = widget.book.api;
+    _scope = widget.book.scope;
     WidgetsBinding.instance.addObserver(this);
     _text.addListener(_scheduleAutosave);
     _scheduleAutosave();
@@ -96,6 +110,9 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
     final retained = [..._retained];
     final added = [..._added];
     final write = () async {
+      if (_scope != widget.book.scope || _api != widget.book.api) {
+        throw StateError('Notebook changed');
+      }
       if (!_hasContent && widget.memo == null) {
         await widget.book.change(_persisted!.id, delete: true);
         _persisted = null;
@@ -107,6 +124,7 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
           retained,
           added,
           syncNow: syncNow,
+          replyTo: widget.replyTo,
         );
         _persisted = memo;
         _retained
@@ -261,7 +279,13 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
     try {
       await _persist(syncNow: true);
       if (_autosave) unawaited(widget.book.sync());
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        if (widget.replyTo == null && !widget.returnSuccess) {
+          Navigator.pop(context);
+        } else {
+          Navigator.pop(context, true);
+        }
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _saving = false);
@@ -335,7 +359,9 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                       : Navigator.pop(context),
           ),
           title: Text(
-            widget.memo == null
+            widget.replyTo != null
+                ? tr(context, '写评论', 'Write a comment')
+                : widget.memo == null
                 ? tr(context, '新笔记', 'New memo')
                 : tr(context, '编辑笔记', 'Edit memo'),
           ),
@@ -351,7 +377,12 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                     child: Row(
                       spacing: 8,
                       children: [
-                        if (widget.book.account != null)
+                        if (widget.replyTo != null)
+                          Tooltip(
+                            message: visibilityLabel(context, _visibility),
+                            child: const Icon(Icons.reply_rounded),
+                          )
+                        else if (widget.book.account != null)
                           PopupMenuButton<String>(
                             tooltip: visibilityLabel(context, _visibility),
                             enabled: !_saving,
@@ -582,7 +613,11 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : Text(tr(context, '保存', 'Save')),
+                              : Text(
+                                  widget.replyTo == null
+                                      ? tr(context, '保存', 'Save')
+                                      : tr(context, '发送评论', 'Post comment'),
+                                ),
                         ),
                       ],
                     ),

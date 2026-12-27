@@ -528,8 +528,18 @@ class Notebook extends ChangeNotifier {
     List<Attachment> retained,
     List<PickedAttachment> added, {
     bool syncNow = true,
+    Memo? replyTo,
   }) async {
     final scope = _scope;
+    if (replyTo != null &&
+        (original != null ||
+            replyTo.remoteId == null ||
+            replyTo.archived ||
+            replyTo.pending ||
+            replyTo.deleted ||
+            _api?.calendar != true)) {
+      throw StateError('Comment parent is not available');
+    }
     final saved = await _serial(() async {
       if (scope != _scope || account == null) {
         throw StateError('Notebook changed');
@@ -593,6 +603,10 @@ class Notebook extends ChangeNotifier {
                       content: '',
                       created: now,
                       updated: now,
+                      parent: replyTo?.remoteId,
+                      space: visibility == 'SPACE' ? replyTo?.space : null,
+                      creator: account?.user,
+                      author: account?.label,
                     ))
                 .copyWith(
                   content: content != original?.content ? content : null,
@@ -782,8 +796,11 @@ class Notebook extends ChangeNotifier {
         await _record(scope, memo, complete: true);
       }
       if (api != _api) return;
-      final active = await api.list();
-      final archived = await api.list(archived: true);
+      final active = await api.list(includeComments: api.calendar);
+      final archived = await api.list(
+        archived: true,
+        includeComments: api.calendar,
+      );
       final received = {
         for (final memo in [...archived, ...active]) memo.remoteId!: memo,
       };
@@ -830,10 +847,10 @@ class Notebook extends ChangeNotifier {
   bool _isDeleted(String id) =>
       memos.any((memo) => memo.id == id && memo.deleted);
 
-  Future<MemoPage> explore([String? cursor]) async {
+  Future<MemoPage> explore([String? cursor, bool moments = false]) async {
     final api = _api;
     if (api == null) throw const MemosException(401);
-    final page = await api.explore(cursor);
+    final page = await api.explore(cursor, moments);
     if (api != _api) return (memos: const <Memo>[], next: null);
     final deletedIds = {
       for (final memo in memos)

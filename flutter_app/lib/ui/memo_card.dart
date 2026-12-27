@@ -43,11 +43,18 @@ class MemoCard extends StatelessWidget {
     required this.book,
     this.readOnly = false,
     this.onTag,
+    this.byline,
+    this.actions,
+    this.showPin = true,
+    this.leading,
+    this.audience,
   });
   final Memo memo;
   final Notebook book;
   final bool readOnly;
   final ValueChanged<String>? onTag;
+  final Widget? byline, actions, leading, audience;
+  final bool showPin;
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +64,121 @@ class MemoCard extends StatelessWidget {
     final limit = raw.runes.take(360).toList();
     final snippet = String.fromCharCodes(limit);
     final clipped = raw.length > snippet.length;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            if (showPin && memo.pinned)
+              Padding(
+                padding: const EdgeInsets.only(right: 7),
+                child: Icon(
+                  Icons.push_pin_rounded,
+                  color: colors.primary,
+                  size: 15,
+                ),
+              ),
+            Expanded(
+              child:
+                  byline ??
+                  Text(
+                    [
+                      if (byline == null && readOnly && memo.author != null)
+                        memo.author!,
+                      DateFormat.MMMd(
+                        locale,
+                      ).add_Hm().format(memo.created.toLocal()),
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+            ),
+            ?audience,
+            if (memo.pending)
+              Tooltip(
+                message: tr(context, '待同步', 'Waiting to sync'),
+                child: Icon(
+                  Icons.cloud_upload_outlined,
+                  color: colors.primary,
+                  size: 17,
+                ),
+              ),
+            if (!readOnly)
+              _MemoMenu(book, memo, compact: leading != null)
+            else if (leading == null)
+              const SizedBox(height: 36),
+          ],
+        ),
+        if (raw.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(right: 6, bottom: 4),
+            child: ClipRect(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 195),
+                child: SingleChildScrollView(
+                  physics: const NeverScrollableScrollPhysics(),
+                  child: MemoMarkdown(
+                    clipped ? '$snippet…' : snippet,
+                    onTask: readOnly
+                        ? null
+                        : (index) => _change(
+                            context,
+                            () => book.change(
+                              memo.id,
+                              content: toggleTask(memo.content, index),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (memo.attachments.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: leading != null
+                ? MomentGallery(book, memo.attachments)
+                : AttachmentStrip(book, memo.attachments, thumbnail: true),
+          ),
+        if (memo.tags.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 9),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              children: [
+                for (final tag in memo.tags.take(4))
+                  InkWell(
+                    onTap: onTag == null ? null : () => onTag!(tag),
+                    borderRadius: BorderRadius.circular(20),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: colors.secondaryContainer.withValues(alpha: .7),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 5,
+                        ),
+                        child: Text(
+                          '#$tag',
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(color: colors.onSecondaryContainer),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ?actions,
+      ],
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -67,123 +189,19 @@ class MemoCard extends StatelessWidget {
           ),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 9, 12, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (memo.pinned)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 7),
-                      child: Icon(
-                        Icons.push_pin_rounded,
-                        color: colors.primary,
-                        size: 15,
-                      ),
-                    ),
-                  Expanded(
-                    child: Text(
-                      [
-                        if (readOnly && memo.author != null) memo.author!,
-                        DateFormat.MMMd(
-                          locale,
-                        ).add_Hm().format(memo.created.toLocal()),
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (memo.pending)
-                    Tooltip(
-                      message: tr(context, '待同步', 'Waiting to sync'),
-                      child: Icon(
-                        Icons.cloud_upload_outlined,
-                        color: colors.primary,
-                        size: 17,
-                      ),
-                    ),
-                  if (!readOnly)
-                    _MemoMenu(book, memo)
-                  else
-                    const SizedBox(height: 36),
-                ],
-              ),
-              if (raw.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6, bottom: 4),
-                  child: ClipRect(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 195),
-                      child: SingleChildScrollView(
-                        physics: const NeverScrollableScrollPhysics(),
-                        child: MemoMarkdown(
-                          clipped ? '$snippet…' : snippet,
-                          onTask: readOnly
-                              ? null
-                              : (index) => _change(
-                                  context,
-                                  () => book.change(
-                                    memo.id,
-                                    content: toggleTask(memo.content, index),
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                  ),
+          padding: leading == null
+              ? const EdgeInsets.fromLTRB(18, 9, 12, 16)
+              : const EdgeInsets.all(14),
+          child: leading == null
+              ? body
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 10,
+                  children: [
+                    leading!,
+                    Expanded(child: body),
+                  ],
                 ),
-              if (memo.attachments.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: AttachmentStrip(
-                    book,
-                    memo.attachments,
-                    thumbnail: true,
-                  ),
-                ),
-              if (memo.tags.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 9),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 5,
-                    children: [
-                      for (final tag in memo.tags.take(4))
-                        InkWell(
-                          onTap: onTag == null ? null : () => onTag!(tag),
-                          borderRadius: BorderRadius.circular(20),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: colors.secondaryContainer.withValues(
-                                alpha: .7,
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 5,
-                              ),
-                              child: Text(
-                                '#$tag',
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
-                                      color: colors.onSecondaryContainer,
-                                    ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );
@@ -204,10 +222,16 @@ Future<void> _change(
 }
 
 class _MemoMenu extends StatelessWidget {
-  const _MemoMenu(this.book, this.memo, {this.closeAfterDelete = false});
+  const _MemoMenu(
+    this.book,
+    this.memo, {
+    this.closeAfterDelete = false,
+    this.compact = false,
+  });
   final Notebook book;
   final Memo memo;
   final bool closeAfterDelete;
+  final bool compact;
 
   Future<void> _handle(BuildContext context, _Action action) async {
     switch (action) {
@@ -273,6 +297,8 @@ class _MemoMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PopupMenuButton<_Action>(
+    padding: compact ? EdgeInsets.zero : const EdgeInsets.all(8),
+    iconSize: compact ? 18 : null,
     tooltip: tr(context, '笔记操作', 'Memo actions'),
     icon: const Icon(Icons.more_horiz_rounded),
     onSelected: (action) => _handle(context, action),

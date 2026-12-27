@@ -1,0 +1,885 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../data/memo.dart';
+import '../data/memos_api.dart';
+import '../data/notebook.dart';
+import 'attachments.dart';
+import 'editor.dart';
+import 'markdown_view.dart';
+import 'memo_card.dart';
+import 'moment_profile.dart';
+import 'style.dart';
+
+Color momentsAccent(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? const Color(0xff85d7a1)
+    : const Color(0xff067a3d);
+
+Color momentsWell(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark
+    ? Theme.of(context).colorScheme.surfaceContainer
+    : const Color(0xfff7f7f7);
+
+class MomentsBanner extends StatelessWidget {
+  const MomentsBanner(this.book, {super.key, required this.onPublished});
+  final Notebook book;
+  final VoidCallback onPublished;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xff126645), Color(0xff25524a)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Text(
+                  tr(context, '发现', 'Explore'),
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  tr(context, '看看大家分享的日常', 'See what everyone is sharing'),
+                  style: const TextStyle(color: Color(0xffd5f1dc)),
+                ),
+              ],
+            ),
+          ),
+          IconButton.filledTonal(
+            tooltip: tr(context, '发动态', 'New moment'),
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: () async {
+              await editMemo(context, book);
+              await book.sync();
+              if (context.mounted) onPublished();
+            },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class MomentsTabs extends StatelessWidget {
+  const MomentsTabs({
+    super.key,
+    required this.saved,
+    required this.onChanged,
+    this.trailing,
+  });
+  final bool saved;
+  final ValueChanged<bool> onChanged;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            children: [
+              ChoiceChip(
+                avatar: const Icon(Icons.view_agenda_outlined, size: 16),
+                showCheckmark: false,
+                selectedColor: Theme.of(context).colorScheme.surface,
+                label: Text(tr(context, '全部', 'All')),
+                selected: !saved,
+                onSelected: (_) => onChanged(false),
+              ),
+              ChoiceChip(
+                avatar: const Icon(Icons.bookmark_outline, size: 17),
+                showCheckmark: false,
+                selectedColor: Theme.of(context).colorScheme.surface,
+                label: Text(tr(context, '我的收藏', 'My bookmarks')),
+                selected: saved,
+                onSelected: (_) => onChanged(true),
+              ),
+            ],
+          ),
+        ),
+        ?trailing,
+      ],
+    ),
+  );
+}
+
+class MomentComposer extends StatefulWidget {
+  const MomentComposer({super.key, required this.book, this.onPublished});
+  final Notebook book;
+  final VoidCallback? onPublished;
+  @override
+  State<MomentComposer> createState() => _MomentComposerState();
+}
+
+class _MomentComposerState extends State<MomentComposer>
+    with AutomaticKeepAliveClientMixin {
+  final _controller = TextEditingController();
+  late final String _scope;
+  late String _visibility = widget.book.defaultVisibility;
+  bool _saving = false;
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _scope = widget.book.scope;
+  }
+
+  Future<void> _publish() async {
+    if (_saving ||
+        _controller.text.trim().isEmpty ||
+        _scope != widget.book.scope) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await widget.book.save(null, _controller.text, _visibility, [], []);
+      if (mounted) {
+        _controller.clear();
+        FocusScope.of(context).unfocus();
+        widget.onPublished?.call();
+      }
+    } catch (_) {
+      if (mounted) momentsFailure(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _expand() async {
+    final sent = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => MemoEditor(
+          book: widget.book,
+          sharedText: _controller.text,
+          newVisibility: _visibility,
+          returnSuccess: true,
+        ),
+      ),
+    );
+    if (sent == true && mounted) {
+      _controller.clear();
+      widget.onPublished?.call();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 5, 12, 7),
+        child: Column(
+          children: [
+            TextField(
+              controller: _controller,
+              readOnly: _saving,
+              minLines: 1,
+              maxLines: 6,
+              decoration: InputDecoration(
+                border: InputBorder.none,
+                filled: false,
+                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                hintText: tr(context, '此刻的想法…', 'What’s on your mind?'),
+              ),
+            ),
+            Row(
+              children: [
+                IconButton.outlined(
+                  tooltip: tr(
+                    context,
+                    '附件和飞牛相册',
+                    'Attachments and fnOS Photos',
+                  ),
+                  onPressed: _saving ? null : _expand,
+                  icon: const Icon(Icons.add, size: 18),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: PopupMenuButton<String>(
+                      enabled: !_saving,
+                      initialValue: _visibility,
+                      onSelected: (value) =>
+                          setState(() => _visibility = value),
+                      itemBuilder: (context) => [
+                        for (final value in ['PRIVATE', 'PROTECTED', 'PUBLIC'])
+                          PopupMenuItem(
+                            value: value,
+                            child: Text(visibilityLabel(context, value)),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(momentVisibilityIcon(_visibility), size: 16),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                visibilityLabel(context, _visibility),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(Icons.expand_more, size: 15),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr(context, '展开编辑器', 'Expand editor'),
+                  icon: const Icon(Icons.open_in_full, size: 16),
+                  onPressed: _saving ? null : _expand,
+                ),
+                ValueListenableBuilder(
+                  valueListenable: _controller,
+                  builder: (context, value, _) => OutlinedButton(
+                    onPressed: _saving || value.text.trim().isEmpty
+                        ? null
+                        : _publish,
+                    child: Text(tr(context, '保存', 'Save')),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+IconData momentVisibilityIcon(String value) => switch (value) {
+  'PUBLIC' => Icons.public,
+  'PROTECTED' => Icons.group_outlined,
+  'SPACE' => Icons.workspaces_outline,
+  _ => Icons.lock_outline,
+};
+
+class MomentCard extends StatelessWidget {
+  const MomentCard({
+    super.key,
+    required this.book,
+    required this.api,
+    required this.memo,
+    this.readOnly = true,
+    this.showPin = false,
+    this.onTag,
+  });
+
+  final Notebook book;
+  final MemosApi api;
+  final Memo memo;
+  final bool readOnly, showPin;
+  final ValueChanged<String>? onTag;
+
+  @override
+  Widget build(BuildContext context) => MemoCard(
+    book: book,
+    memo: memo,
+    readOnly: readOnly,
+    showPin: showPin,
+    onTag: onTag,
+    leading: MomentByline(
+      book: book,
+      api: api,
+      avatar: true,
+      user: memo.creator ?? (readOnly ? null : api.account.user),
+    ),
+    byline: MomentByline(
+      book: book,
+      api: api,
+      user: memo.creator ?? (readOnly ? null : api.account.user),
+      fallback: memo.author ?? (readOnly ? null : api.account.label),
+      suffix: momentTime(context, memo.created),
+    ),
+    audience: Tooltip(
+      message: visibilityLabel(context, memo.visibility),
+      child: Icon(
+        momentVisibilityIcon(memo.visibility),
+        size: 16,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+    actions: memo.remoteId == null || memo.archived
+        ? null
+        : _MomentActions(book: book, api: api, memo: memo),
+  );
+}
+
+String momentTime(BuildContext context, DateTime time) {
+  final elapsed = DateTime.now().difference(time);
+  if (!elapsed.isNegative && elapsed.inHours < 1) {
+    if (elapsed.inMinutes == 0) return tr(context, '刚刚', 'Just now');
+    return tr(
+      context,
+      '${elapsed.inMinutes} 分钟前',
+      '${elapsed.inMinutes} min ago',
+    );
+  }
+  if (!elapsed.isNegative && elapsed.inDays < 1) {
+    return tr(context, '${elapsed.inHours} 小时前', '${elapsed.inHours}h ago');
+  }
+  return DateFormat.MMMd(
+    Localizations.localeOf(context).toLanguageTag(),
+  ).format(time.toLocal());
+}
+
+class _MomentActions extends StatefulWidget {
+  const _MomentActions({
+    required this.book,
+    required this.api,
+    required this.memo,
+  });
+  final Notebook book;
+  final MemosApi api;
+  final Memo memo;
+  @override
+  State<_MomentActions> createState() => _MomentActionsState();
+}
+
+class _MomentActionsState extends State<_MomentActions> {
+  bool? _saved;
+  List<MemoReaction>? _likes;
+  bool _liking = false, _saving = false, _showThread = false;
+  int _revision = 0;
+  List<MemoReaction> get likes =>
+      _likes ??
+      widget.memo.reactions.where((reaction) => reaction.type == '👍').toList();
+  bool get saved => _saved ?? widget.memo.bookmarked;
+
+  @override
+  void didUpdateWidget(covariant _MomentActions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.memo, widget.memo)) {
+      if (!_liking) _likes = null;
+      if (!_saving) _saved = null;
+    }
+  }
+
+  Future<void> _toggleLike(MemoReaction? own) async {
+    if (_liking || widget.book.api != widget.api) return;
+    setState(() => _liking = true);
+    try {
+      final id = widget.memo.remoteId!;
+      if (own == null) {
+        final added = await widget.api.like(id);
+        if (mounted) {
+          setState(
+            () => _likes = [
+              ...likes.where((reaction) => reaction.creator != added.creator),
+              added,
+            ],
+          );
+        }
+      } else {
+        await widget.api.unlike(id, own);
+        if (mounted) {
+          setState(
+            () => _likes = likes
+                .where((reaction) => reaction.name != own.name)
+                .toList(),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) momentsFailure(context);
+    } finally {
+      if (mounted) setState(() => _liking = false);
+    }
+  }
+
+  Future<void> _toggleSave() async {
+    if (_saving || widget.book.api != widget.api) return;
+    final value = !saved;
+    setState(() => _saving = true);
+    try {
+      await widget.api.setBookmarked(widget.memo.remoteId!, value);
+      if (mounted) setState(() => _saved = value);
+    } catch (_) {
+      if (mounted) momentsFailure(context);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final memo = widget.memo;
+    final pending = widget.book.memos
+        .where(
+          (item) =>
+              item.parent == memo.remoteId && item.pending && !item.deleted,
+        )
+        .length;
+    final count = memo.commentCount + pending;
+    final own = likes
+        .where((reaction) => reaction.creator == widget.api.account.user)
+        .firstOrNull;
+    final accent = momentsAccent(context);
+    final likeLabel = own == null
+        ? tr(context, '点赞', 'Like')
+        : tr(context, '取消点赞', 'Unlike');
+    final bookmarkLabel = saved
+        ? tr(context, '取消收藏', 'Remove bookmark')
+        : tr(context, '收藏', 'Bookmark');
+    final smallAction = TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      minimumSize: const Size(42, 42),
+      textStyle: Theme.of(context).textTheme.labelSmall,
+      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Divider(height: 8),
+          LayoutBuilder(
+            builder: (context, box) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        style: own == null
+                            ? smallAction
+                            : smallAction.copyWith(
+                                foregroundColor: WidgetStatePropertyAll(accent),
+                              ),
+                        onPressed: _liking ? null : () => _toggleLike(own),
+                        icon: Icon(
+                          own == null
+                              ? Icons.thumb_up_outlined
+                              : Icons.thumb_up_alt,
+                          size: 16,
+                        ),
+                        label: Text(likeLabel),
+                      ),
+                      TextButton.icon(
+                        style: smallAction,
+                        onPressed: () {
+                          if (count == 0 && !_showThread) {
+                            unawaited(
+                              _reply(
+                                widget.book,
+                                widget.api,
+                                context,
+                                memo,
+                              ).then((posted) {
+                                if (posted && mounted) {
+                                  setState(() {
+                                    _showThread = true;
+                                    _revision++;
+                                  });
+                                }
+                              }),
+                            );
+                          } else {
+                            setState(() => _showThread = !_showThread);
+                          }
+                        },
+                        icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                        label: Text(
+                          '${tr(context, '评论', 'Comments')}${count == 0 ? '' : ' $count'}',
+                        ),
+                      ),
+                      if (likes.isNotEmpty)
+                        TextButton(
+                          style: smallAction,
+                          onPressed: () => _likers(context),
+                          child: Text(
+                            tr(
+                              context,
+                              '${likes.length} 人点赞',
+                              '${likes.length} likes',
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (box.maxWidth < 330 || saved)
+                  IconButton(
+                    tooltip: bookmarkLabel,
+                    color: saved ? accent : null,
+                    onPressed: _saving ? null : _toggleSave,
+                    icon: Icon(
+                      saved ? Icons.bookmark : Icons.bookmark_outline,
+                      size: 18,
+                    ),
+                  )
+                else
+                  TextButton.icon(
+                    style: smallAction,
+                    onPressed: _saving ? null : _toggleSave,
+                    icon: const Icon(Icons.bookmark_outline, size: 16),
+                    label: Text(bookmarkLabel),
+                  ),
+              ],
+            ),
+          ),
+          if (_showThread || count > 0)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: momentsWell(context),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                child: _MomentReplies(
+                  key: ValueKey(_revision),
+                  book: widget.book,
+                  api: widget.api,
+                  parent: memo,
+                  expanded: _showThread,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _likers(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(tr(context, '点赞的人', 'Liked by')),
+      content: SizedBox(
+        width: 320,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final reaction in likes)
+              MomentByline(
+                book: widget.book,
+                api: widget.api,
+                user: reaction.creator,
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+void momentsFailure(BuildContext context) => notice(
+  context,
+  tr(
+    context,
+    '操作未完成，请检查网络或权限后重试。',
+    'Could not complete this action. Check your connection or permissions and try again.',
+  ),
+);
+
+Future<bool> _reply(
+  Notebook book,
+  MemosApi api,
+  BuildContext context,
+  Memo parent,
+) async {
+  if (book.api != api ||
+      parent.remoteId == null ||
+      parent.pending ||
+      parent.archived) {
+    return false;
+  }
+  return await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => MemoEditor(book: book, replyTo: parent),
+        ),
+      ) ==
+      true;
+}
+
+class _MomentReplies extends StatefulWidget {
+  const _MomentReplies({
+    super.key,
+    required this.book,
+    required this.api,
+    required this.parent,
+    this.expanded = true,
+    this.nested = false,
+  });
+  final Notebook book;
+  final MemosApi api;
+  final Memo parent;
+  final bool expanded, nested;
+  @override
+  State<_MomentReplies> createState() => _MomentRepliesState();
+}
+
+class _MomentRepliesState extends State<_MomentReplies> {
+  final _comments = <String, Memo>{};
+  final _seen = <String>{};
+  String? _next;
+  bool _loading = false;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load({bool reset = false}) async {
+    if (_loading || widget.book.api != widget.api) return;
+    final cursor = reset ? null : _next;
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final page = await widget.api.comments(widget.parent.remoteId!, cursor);
+      if (!mounted || widget.book.api != widget.api) return;
+      setState(() {
+        if (reset) {
+          _comments.clear();
+          _seen.clear();
+        }
+        if (cursor != null) _seen.add(cursor);
+        for (final memo in page.memos) {
+          if (memo.remoteId != null) _comments[memo.remoteId!] = memo;
+        }
+        _next = _seen.contains(page.next) ? null : page.next;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.book,
+    builder: (context, _) {
+      if (widget.book.api != widget.api) return const SizedBox.shrink();
+      final local = widget.book.memos.where(
+        (memo) => memo.parent == widget.parent.remoteId,
+      );
+      final hidden = local
+          .where((memo) => memo.deleted || memo.archived)
+          .map((memo) => memo.remoteId)
+          .toSet();
+      final combined = {
+        ..._comments,
+        for (final memo in local.where(
+          (memo) => !memo.deleted && !memo.archived,
+        ))
+          if (memo.pending || !_comments.containsKey(memo.remoteId))
+            memo.remoteId ?? 'memos/${memo.id}': memo,
+      };
+      final items =
+          combined.entries
+              .where((entry) => !hidden.contains(entry.key))
+              .map((entry) => entry.value)
+              .toList()
+            ..sort((a, b) => a.created.compareTo(b.created));
+      final visible = widget.expanded ? items : items.take(3);
+      final parent = widget.parent;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final comment in visible)
+            _ReplyLine(
+              key: ValueKey(comment.id),
+              book: widget.book,
+              api: widget.api,
+              comment: comment,
+              replyTo: widget.nested ? parent : null,
+            ),
+          if (_loading) const LinearProgressIndicator(minHeight: 2),
+          if (_failed || (_next != null && widget.expanded))
+            TextButton(
+              onPressed: _loading ? null : _load,
+              child: Text(
+                _failed
+                    ? tr(context, '重试加载评论', 'Retry comments')
+                    : tr(context, '加载更多评论', 'Load more comments'),
+              ),
+            ),
+          if (widget.expanded && !parent.pending)
+            TextButton.icon(
+              onPressed: () async {
+                if (await _reply(widget.book, widget.api, context, parent) &&
+                    mounted) {
+                  await _load(reset: true);
+                }
+              },
+              icon: const Icon(Icons.add_comment_outlined, size: 18),
+              label: Text(tr(context, '写评论', 'Write a comment')),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+class _ReplyLine extends StatefulWidget {
+  const _ReplyLine({
+    super.key,
+    required this.book,
+    required this.api,
+    required this.comment,
+    this.replyTo,
+  });
+  final Notebook book;
+  final MemosApi api;
+  final Memo comment;
+  final Memo? replyTo;
+  @override
+  State<_ReplyLine> createState() => _ReplyLineState();
+}
+
+class _ReplyLineState extends State<_ReplyLine> {
+  bool _showReplies = false;
+  @override
+  Widget build(BuildContext context) {
+    final comment = widget.comment;
+    final to = widget.replyTo;
+    final queued = widget.book.memos
+        .where(
+          (memo) =>
+              memo.parent == comment.remoteId &&
+              memo.parent != null &&
+              !memo.deleted,
+        )
+        .length;
+    final replies = math.max(queued, comment.commentCount);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 5),
+        MomentByline(
+          book: widget.book,
+          api: widget.api,
+          user: comment.creator,
+          fallback: comment.author,
+          suffix: to == null
+              ? null
+              : '@${to.author ?? to.creator?.split('/').last ?? ''}',
+        ),
+        if (comment.content.isNotEmpty) MemoMarkdown(comment.content),
+        if (comment.attachments.isNotEmpty)
+          AttachmentStrip(widget.book, comment.attachments, thumbnail: true),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              DateFormat.MMMd(
+                Localizations.localeOf(context).toLanguageTag(),
+              ).add_Hm().format(comment.created.toLocal()),
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+            if (comment.pending) ...[
+              const SizedBox(width: 8),
+              Text(tr(context, '待同步', 'Waiting to sync')),
+              if (comment.remoteId == null)
+                TextButton(
+                  onPressed: () async {
+                    final remove = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Text(
+                          tr(context, '移除待同步评论？', 'Remove queued comment?'),
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: Text(tr(context, '取消', 'Cancel')),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: Text(tr(context, '移除', 'Remove')),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (remove != true ||
+                        !context.mounted ||
+                        widget.book.api != widget.api) {
+                      return;
+                    }
+                    try {
+                      await widget.book.change(
+                        comment.id,
+                        delete: true,
+                        deleteFromServer: true,
+                      );
+                    } catch (_) {
+                      if (context.mounted) momentsFailure(context);
+                    }
+                  },
+                  child: Text(tr(context, '移除', 'Remove')),
+                ),
+            ] else
+              TextButton(
+                onPressed: () async {
+                  if (replies > 0 || _showReplies) {
+                    setState(() => _showReplies = !_showReplies);
+                  } else if (await _reply(
+                        widget.book,
+                        widget.api,
+                        context,
+                        comment,
+                      ) &&
+                      mounted) {
+                    setState(() => _showReplies = true);
+                  }
+                },
+                child: Text(
+                  '${tr(context, '回复', 'Reply')}${replies == 0 ? '' : ' $replies'}',
+                ),
+              ),
+          ],
+        ),
+        if (_showReplies && comment.remoteId != null)
+          _MomentReplies(
+            book: widget.book,
+            api: widget.api,
+            parent: comment,
+            nested: true,
+          ),
+      ],
+    );
+  }
+}

@@ -28,7 +28,10 @@ class NotebookBackup {
       archive.addFile(ArchiveFile(path, bytes.length, bytes));
     }
 
-    for (final memo in book.memos.where((m) => !m.deleted)) {
+    // This portable notebook format cannot reconstruct server comment parents.
+    for (final memo in book.memos.where(
+      (m) => !m.deleted && m.parent == null,
+    )) {
       final created = memo.created.toUtc().toIso8601String();
       final contentFile = 'memos/${notes.length}.md';
       add(contentFile, utf8.encode(memo.content));

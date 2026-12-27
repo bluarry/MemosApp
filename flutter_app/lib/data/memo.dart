@@ -45,6 +45,8 @@ class Attachment {
   };
 }
 
+typedef MemoReaction = ({String name, String creator, String type});
+
 class Memo {
   const Memo({
     required this.id,
@@ -62,6 +64,12 @@ class Memo {
     this.serverTags = const [],
     this.location,
     this.author,
+    this.creator,
+    this.parent,
+    this.space,
+    this.reactions = const [],
+    this.commentCount = 0,
+    this.bookmarked = false,
   });
 
   factory Memo.fromJson(Json json) => Memo(
@@ -84,10 +92,28 @@ class Memo {
         .toList(),
     serverTags: (json['serverTags'] as List? ?? []).cast<String>(),
     location: json['location'] as Json?,
+    author: json['author'] as String?,
+    creator: json['creator'] as String?,
+    parent: json['parent'] as String?,
+    space: json['space'] as String?,
+    reactions: [
+      for (final reaction in (json['reactions'] as List? ?? []).cast<Json>())
+        (
+          name: reaction['name'] as String,
+          creator: reaction['creator'] as String,
+          type: reaction['type'] as String,
+        ),
+    ],
+    commentCount: json['commentCount'] as int? ?? 0,
+    bookmarked: json['bookmarked'] == true,
   );
 
   final String id, content, visibility;
   final String? remoteId, author;
+  final String? creator, parent, space;
+  final List<MemoReaction> reactions;
+  final int commentCount;
+  final bool bookmarked;
   final DateTime created, updated;
   final bool pinned, archived, deleted, pending;
   final Set<MemoField> changes;
@@ -104,6 +130,7 @@ class Memo {
     updated: at,
     deleted: true,
     pending: onServer,
+    parent: parent,
   );
 
   static final _tag = RegExp(
@@ -146,6 +173,12 @@ class Memo {
         : serverTags,
     location: location,
     author: author ?? this.author,
+    creator: creator,
+    parent: parent,
+    space: space,
+    reactions: reactions,
+    commentCount: commentCount,
+    bookmarked: bookmarked,
   );
 
   Json toJson() => {
@@ -163,6 +196,21 @@ class Memo {
     'attachments': attachments.map((file) => file.toJson()).toList(),
     'serverTags': serverTags,
     'location': location,
+    'author': author,
+    'creator': creator,
+    'parent': parent,
+    'space': space,
+    if (reactions.isNotEmpty)
+      'reactions': [
+        for (final reaction in reactions)
+          {
+            'name': reaction.name,
+            'creator': reaction.creator,
+            'type': reaction.type,
+          },
+      ],
+    'commentCount': commentCount,
+    'bookmarked': bookmarked,
   };
 }
 
