@@ -15,6 +15,7 @@ import 'package:moe_memos/data/notebook.dart';
 import 'package:moe_memos/main.dart';
 import 'package:moe_memos/ui/attachments.dart';
 import 'package:moe_memos/ui/markdown_view.dart';
+import 'package:moe_memos/ui/memo_card.dart';
 import 'package:moe_memos/ui/moment_profile.dart';
 import 'package:moe_memos/ui/moments.dart';
 import 'package:moe_memos/ui/settings.dart';
@@ -95,6 +96,7 @@ class _LocalNotebook extends ChangeNotifier implements Notebook {
           updated: now,
           attachments: retained,
           parent: replyTo?.remoteId,
+          pending: replyTo != null,
         );
     memos.removeWhere((item) => item.id == memo.id);
     memos.add(memo);
@@ -1205,6 +1207,213 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('memo details loads the discussion and supports social actions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 780));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final now = DateTime.utc(2026, 1, 1);
+    final memo = Memo(
+      id: 'moment',
+      remoteId: 'memos/moment',
+      content: 'A shared moment',
+      creator: 'users/2',
+      created: now,
+      updated: now,
+    );
+    Map<String, Object?> row(String id, String content, String parent) => {
+      'name': 'memos/$id',
+      'parent': 'memos/$parent',
+      'content': content,
+      'creator': 'users/2',
+      'commentCount': id == 'first' ? 1 : 0,
+      'createTime': now.toIso8601String(),
+    };
+    const reaction = {
+      'name': 'memos/moment/reactions/like-id',
+      'creator': 'users/1',
+      'reactionType': '👍',
+    };
+    var liked = false;
+    var bookmarked = true;
+    var failNextRefresh = false;
+    final commentRequests = <(String?, String?)>[];
+    final api = MemosApi(
+      const Account(
+        'example',
+        'https://notes.example.net/',
+        'users/1',
+        'Memos',
+        ApiVersion.calendar,
+      ),
+      'test',
+      client: MockClient((request) async {
+        final Object payload;
+        switch ((request.method, request.url.path)) {
+          case ('GET', '/api/memos:bookmarkSnapshots'):
+            payload = {'snapshots': []};
+          case ('GET', '/api/users/2'):
+            payload = {'displayName': 'Friend'};
+          case ('GET', '/file/fnos/status'):
+            return http.Response('', 404);
+          case ('GET', '/api/memos/moment'):
+            payload = {
+              'name': memo.remoteId,
+              'content': memo.content,
+              'visibility': 'PUBLIC',
+              'commentCount': 2,
+              'reactions': [if (liked) reaction],
+              'bookmarked': bookmarked,
+            };
+          case ('POST', '/api/memos/moment/reactions'):
+            expect(jsonDecode(request.body), {
+              'reaction': {'reactionType': '👍'},
+            });
+            liked = true;
+            payload = reaction;
+          case ('DELETE', '/api/memos/moment/reactions/like-id'):
+            liked = false;
+            payload = {};
+          case ('PATCH', '/api/memos/moment'):
+            expect(request.url.queryParameters['updateMask'], 'bookmarked');
+            bookmarked =
+                (jsonDecode(request.body) as Map)['bookmarked'] as bool;
+            payload = {};
+          case ('GET', '/api/memos'):
+            final query = request.url.queryParameters;
+            final filter = query['filter'];
+            final cursor = query['pageToken'];
+            commentRequests.add((filter, cursor));
+            if (failNextRefresh) {
+              failNextRefresh = false;
+              return http.Response('', 503);
+            }
+            payload = switch ((filter, cursor)) {
+              ('parent == "memos/moment"', null) => {
+                'memos': [row('first', 'A first comment', 'moment')],
+                'nextPageToken': 'next-comments',
+              },
+              ('parent == "memos/moment"', 'next-comments') => {
+                'memos': [row('second', 'A later comment', 'moment')],
+              },
+              ('parent == "memos/first"', null) => {
+                'memos': [row('nested', 'A nested reply', 'first')],
+              },
+              _ => fail('Unexpected comment query: $query'),
+            };
+          default:
+            fail('Unexpected ${request.method} ${request.url}');
+        }
+        return http.Response(
+          jsonEncode(payload),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      }),
+    );
+    addTearDown(api.close);
+    final book = _LocalNotebook(api: api)..memos = [memo];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MomentCard(book: book, api: api, memo: memo),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(commentRequests, isEmpty);
+    await tester.tap(find.text(memo.content, findRichText: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(MemoDetails), findsOneWidget);
+    expect(find.text('A first comment', findRichText: true), findsOneWidget);
+    expect(find.text('A later comment', findRichText: true), findsNothing);
+
+    failNextRefresh = true;
+    await tester.tap(find.byTooltip('Refresh comments'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Retry comments'));
+    await tester.pumpAndSettle();
+    expect(commentRequests, List.filled(3, ('parent == "memos/moment"', null)));
+
+    await tester.tap(find.text('Like'));
+    await tester.pumpAndSettle();
+    expect(liked, isTrue);
+    await tester.tap(find.text('Unlike'));
+    await tester.pumpAndSettle();
+    expect(liked, isFalse);
+    await tester.tap(find.text('Like'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove bookmark'));
+    await tester.pumpAndSettle();
+    expect(bookmarked, isFalse);
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+    expect(bookmarked, isTrue);
+
+    await tester.tap(find.text('Load more comments'));
+    await tester.pumpAndSettle();
+    expect(commentRequests.last, ('parent == "memos/moment"', 'next-comments'));
+    expect(find.text('A later comment', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Reply 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('A nested reply', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Comments'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'A newly posted comment');
+    await tester.pump();
+    await tester.tap(find.text('Post comment'));
+    await tester.pumpAndSettle();
+    expect(book.memos.last.parent, memo.remoteId);
+    expect(book.memos.last.pending, isTrue);
+    expect(
+      find.text('A newly posted comment', findRichText: true),
+      findsOneWidget,
+    );
+    expect(find.text('A nested reply', findRichText: true), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Unlike'), findsOneWidget);
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('memo details preserves the stock Memos view', (tester) async {
+    final paths = <String>[];
+    final api = MemosApi(
+      const Account(
+        'example',
+        'https://notes.example.net/',
+        'users/1',
+        'Memos',
+        ApiVersion.calendar,
+      ),
+      'test',
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        return http.Response('', 404);
+      }),
+    );
+    addTearDown(api.close);
+    final memo = Memo(
+      id: 'memo',
+      remoteId: 'memos/memo',
+      content: 'A stock Memos note',
+      created: DateTime.utc(2026),
+      updated: DateTime.utc(2026),
+    );
+    final book = _LocalNotebook(api: api)..memos = [memo];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MemoDetails(book: book, memo: memo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(paths, ['/api/memos:bookmarkSnapshots']);
+    expect(find.text(memo.content, findRichText: true), findsOneWidget);
+    expect(find.byTooltip('Edit'), findsOneWidget);
+    expect(find.text('Discussion'), findsNothing);
+  });
 
   testWidgets(
     'shows a saved snapshot after the original becomes inaccessible',

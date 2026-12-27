@@ -289,7 +289,7 @@ IconData momentVisibilityIcon(String value) => switch (value) {
   _ => Icons.lock_outline,
 };
 
-class MomentCard extends StatelessWidget {
+class MomentCard extends StatefulWidget {
   const MomentCard({
     super.key,
     required this.book,
@@ -307,37 +307,54 @@ class MomentCard extends StatelessWidget {
   final ValueChanged<String>? onTag;
 
   @override
-  Widget build(BuildContext context) => MemoCard(
-    book: book,
-    memo: memo,
-    readOnly: readOnly,
-    showPin: showPin,
-    onTag: onTag,
-    leading: MomentByline(
+  State<MomentCard> createState() => _MomentCardState();
+}
+
+class _MomentCardState extends State<MomentCard> {
+  int _refresh = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final MomentCard(:book, :api, :memo, :readOnly, :showPin, :onTag) = widget;
+    return MemoCard(
       book: book,
-      api: api,
-      avatar: true,
-      user: memo.creator ?? (readOnly ? null : api.account.user),
-    ),
-    byline: MomentByline(
-      book: book,
-      api: api,
-      user: memo.creator ?? (readOnly ? null : api.account.user),
-      fallback: memo.author ?? (readOnly ? null : api.account.label),
-      suffix: momentTime(context, memo.created),
-    ),
-    audience: Tooltip(
-      message: visibilityLabel(context, memo.visibility),
-      child: Icon(
-        momentVisibilityIcon(memo.visibility),
-        size: 16,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      memo: memo,
+      readOnly: readOnly,
+      showPin: showPin,
+      onTag: onTag,
+      onDetailsChanged: () => setState(() => _refresh++),
+      leading: MomentByline(
+        book: book,
+        api: api,
+        avatar: true,
+        user: memo.creator ?? (readOnly ? null : api.account.user),
       ),
-    ),
-    actions: memo.remoteId == null || memo.archived
-        ? null
-        : _MomentActions(book: book, api: api, memo: memo),
-  );
+      byline: MomentByline(
+        book: book,
+        api: api,
+        user: memo.creator ?? (readOnly ? null : api.account.user),
+        fallback: memo.author ?? (readOnly ? null : api.account.label),
+        suffix: momentTime(context, memo.created),
+      ),
+      audience: Tooltip(
+        message: visibilityLabel(context, memo.visibility),
+        child: Icon(
+          momentVisibilityIcon(memo.visibility),
+          size: 16,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+      ),
+      actions: memo.remoteId == null || memo.archived
+          ? null
+          : MomentActions(
+              key: ValueKey((api, memo.remoteId)),
+              book: book,
+              api: api,
+              memo: memo,
+              refresh: _refresh,
+            ),
+    );
+  }
 }
 
 String momentTime(BuildContext context, DateTime time) {
@@ -358,36 +375,73 @@ String momentTime(BuildContext context, DateTime time) {
   ).format(time.toLocal());
 }
 
-class _MomentActions extends StatefulWidget {
-  const _MomentActions({
+class MomentActions extends StatefulWidget {
+  const MomentActions({
+    super.key,
     required this.book,
     required this.api,
     required this.memo,
+    this.detail = false,
+    this.onChanged,
+    this.refresh = 0,
   });
   final Notebook book;
   final MemosApi api;
   final Memo memo;
+  final bool detail;
+  final VoidCallback? onChanged;
+  final int refresh;
   @override
-  State<_MomentActions> createState() => _MomentActionsState();
+  State<MomentActions> createState() => _MomentActionsState();
 }
 
-class _MomentActionsState extends State<_MomentActions> {
+class _MomentActionsState extends State<MomentActions> {
   bool? _saved;
   List<MemoReaction>? _likes;
+  Memo? _latest;
+  bool _loading = false;
   bool _liking = false, _saving = false, _showThread = false;
   int _revision = 0;
+  Memo get _serverMemo => _latest ?? widget.memo;
   List<MemoReaction> get likes =>
       _likes ??
-      widget.memo.reactions.where((reaction) => reaction.type == '👍').toList();
-  bool get saved => _saved ?? widget.memo.bookmarked;
+      _serverMemo.reactions.where((reaction) => reaction.type == '👍').toList();
+  bool get saved => _saved ?? _serverMemo.bookmarked;
 
   @override
-  void didUpdateWidget(covariant _MomentActions oldWidget) {
+  void initState() {
+    super.initState();
+    if (widget.detail) unawaited(_refreshMemo());
+  }
+
+  Future<void> _refreshMemo() async {
+    if (_loading || _liking || _saving || widget.book.api != widget.api) return;
+    setState(() => _loading = true);
+    try {
+      final latest = await widget.api.getMemo(widget.memo.remoteId!);
+      if (mounted && widget.book.api == widget.api) {
+        setState(() {
+          _latest = latest;
+          _saved = null;
+          _likes = null;
+        });
+      }
+    } catch (_) {
+      // Keep cached reactions and bookmarks available while offline.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MomentActions oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.memo, widget.memo)) {
+    if (!widget.detail && !identical(oldWidget.memo, widget.memo)) {
+      _latest = null;
       if (!_liking) _likes = null;
       if (!_saving) _saved = null;
     }
+    if (oldWidget.refresh != widget.refresh) unawaited(_refreshMemo());
   }
 
   Future<void> _toggleLike(MemoReaction? own) async {
@@ -415,6 +469,7 @@ class _MomentActionsState extends State<_MomentActions> {
           );
         }
       }
+      if (mounted) widget.onChanged?.call();
     } catch (_) {
       if (mounted) momentsFailure(context);
     } finally {
@@ -428,11 +483,32 @@ class _MomentActionsState extends State<_MomentActions> {
     setState(() => _saving = true);
     try {
       await widget.api.setBookmarked(widget.memo.remoteId!, value);
-      if (mounted) setState(() => _saved = value);
+      if (mounted) {
+        setState(() => _saved = value);
+        widget.onChanged?.call();
+      }
     } catch (_) {
       if (mounted) momentsFailure(context);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openComments(int count) async {
+    if (widget.detail || (count == 0 && !_showThread)) {
+      final parent = widget.memo.pending ? widget.memo : _serverMemo;
+      final posted = await _reply(widget.book, widget.api, context, parent);
+      if (posted && mounted) {
+        widget.onChanged?.call();
+        if (!widget.detail) {
+          setState(() {
+            _showThread = true;
+            _revision++;
+          });
+        }
+      }
+    } else {
+      setState(() => _showThread = !_showThread);
     }
   }
 
@@ -445,7 +521,7 @@ class _MomentActionsState extends State<_MomentActions> {
               item.parent == memo.remoteId && item.pending && !item.deleted,
         )
         .length;
-    final count = memo.commentCount + pending;
+    final count = _serverMemo.commentCount + pending;
     final own = likes
         .where((reaction) => reaction.creator == widget.api.account.user)
         .firstOrNull;
@@ -482,7 +558,9 @@ class _MomentActionsState extends State<_MomentActions> {
                             : smallAction.copyWith(
                                 foregroundColor: WidgetStatePropertyAll(accent),
                               ),
-                        onPressed: _liking ? null : () => _toggleLike(own),
+                        onPressed: _liking || _loading
+                            ? null
+                            : () => _toggleLike(own),
                         icon: Icon(
                           own == null
                               ? Icons.thumb_up_outlined
@@ -493,30 +571,16 @@ class _MomentActionsState extends State<_MomentActions> {
                       ),
                       TextButton.icon(
                         style: smallAction,
-                        onPressed: () {
-                          if (count == 0 && !_showThread) {
-                            unawaited(
-                              _reply(
-                                widget.book,
-                                widget.api,
-                                context,
-                                memo,
-                              ).then((posted) {
-                                if (posted && mounted) {
-                                  setState(() {
-                                    _showThread = true;
-                                    _revision++;
-                                  });
-                                }
-                              }),
-                            );
-                          } else {
-                            setState(() => _showThread = !_showThread);
-                          }
-                        },
+                        onPressed:
+                            widget.detail &&
+                                (_loading ||
+                                    memo.pending ||
+                                    _serverMemo.archived)
+                            ? null
+                            : () => _openComments(count),
                         icon: const Icon(Icons.chat_bubble_outline, size: 16),
                         label: Text(
-                          '${tr(context, '评论', 'Comments')}${count == 0 ? '' : ' $count'}',
+                          '${tr(context, '评论', 'Comments')}${widget.detail || count == 0 ? '' : ' $count'}',
                         ),
                       ),
                       if (likes.isNotEmpty)
@@ -534,11 +598,11 @@ class _MomentActionsState extends State<_MomentActions> {
                     ],
                   ),
                 ),
-                if (box.maxWidth < 330 || saved)
+                if (!widget.detail && (box.maxWidth < 330 || saved))
                   IconButton(
                     tooltip: bookmarkLabel,
                     color: saved ? accent : null,
-                    onPressed: _saving ? null : _toggleSave,
+                    onPressed: _saving || _loading ? null : _toggleSave,
                     icon: Icon(
                       saved ? Icons.bookmark : Icons.bookmark_outline,
                       size: 18,
@@ -546,15 +610,22 @@ class _MomentActionsState extends State<_MomentActions> {
                   )
                 else
                   TextButton.icon(
-                    style: smallAction,
-                    onPressed: _saving ? null : _toggleSave,
-                    icon: const Icon(Icons.bookmark_outline, size: 16),
+                    style: saved
+                        ? smallAction.copyWith(
+                            foregroundColor: WidgetStatePropertyAll(accent),
+                          )
+                        : smallAction,
+                    onPressed: _saving || _loading ? null : _toggleSave,
+                    icon: Icon(
+                      saved ? Icons.bookmark : Icons.bookmark_outline,
+                      size: 16,
+                    ),
                     label: Text(bookmarkLabel),
                   ),
               ],
             ),
           ),
-          if (_showThread || count > 0)
+          if (widget.detail || _showThread || count > 0)
             DecoratedBox(
               decoration: BoxDecoration(
                 color: momentsWell(context),
@@ -570,7 +641,8 @@ class _MomentActionsState extends State<_MomentActions> {
                   book: widget.book,
                   api: widget.api,
                   parent: memo,
-                  expanded: _showThread,
+                  expanded: widget.detail || _showThread,
+                  detail: widget.detail,
                 ),
               ),
             ),
@@ -638,11 +710,12 @@ class _MomentReplies extends StatefulWidget {
     required this.parent,
     this.expanded = true,
     this.nested = false,
+    this.detail = false,
   });
   final Notebook book;
   final MemosApi api;
   final Memo parent;
-  final bool expanded, nested;
+  final bool expanded, nested, detail;
   @override
   State<_MomentReplies> createState() => _MomentRepliesState();
 }
@@ -652,7 +725,7 @@ class _MomentRepliesState extends State<_MomentReplies> {
   final _seen = <String>{};
   String? _next;
   bool _loading = false;
-  bool _failed = false;
+  bool? _retryReset;
 
   @override
   void initState() {
@@ -665,7 +738,7 @@ class _MomentRepliesState extends State<_MomentReplies> {
     final cursor = reset ? null : _next;
     setState(() {
       _loading = true;
-      _failed = false;
+      _retryReset = null;
     });
     try {
       final page = await widget.api.comments(widget.parent.remoteId!, cursor);
@@ -682,7 +755,7 @@ class _MomentRepliesState extends State<_MomentReplies> {
         _next = _seen.contains(page.next) ? null : page.next;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) setState(() => _retryReset = reset);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -716,9 +789,26 @@ class _MomentRepliesState extends State<_MomentReplies> {
             ..sort((a, b) => a.created.compareTo(b.created));
       final visible = widget.expanded ? items : items.take(3);
       final parent = widget.parent;
+      final retryReset = _retryReset;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.detail)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr(context, '评论区', 'Discussion'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr(context, '刷新评论', 'Refresh comments'),
+                  onPressed: _loading ? null : () => _load(reset: true),
+                  icon: const Icon(Icons.refresh, size: 18),
+                ),
+              ],
+            ),
           for (final comment in visible)
             _ReplyLine(
               key: ValueKey(comment.id),
@@ -728,16 +818,27 @@ class _MomentRepliesState extends State<_MomentReplies> {
               replyTo: widget.nested ? parent : null,
             ),
           if (_loading) const LinearProgressIndicator(minHeight: 2),
-          if (_failed || (_next != null && widget.expanded))
+          if (retryReset != null || (_next != null && widget.expanded))
             TextButton(
-              onPressed: _loading ? null : _load,
+              onPressed: _loading
+                  ? null
+                  : () => _load(reset: retryReset ?? false),
               child: Text(
-                _failed
+                retryReset != null
                     ? tr(context, '重试加载评论', 'Retry comments')
                     : tr(context, '加载更多评论', 'Load more comments'),
               ),
             ),
-          if (widget.expanded && !parent.pending)
+          if (widget.detail &&
+              !_loading &&
+              retryReset == null &&
+              items.isEmpty &&
+              _next == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(tr(context, '还没有评论', 'No comments yet')),
+            ),
+          if (widget.expanded && !widget.detail && !parent.pending)
             TextButton.icon(
               onPressed: () async {
                 if (await _reply(widget.book, widget.api, context, parent) &&

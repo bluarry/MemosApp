@@ -3,10 +3,12 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../data/memo.dart';
+import '../data/memos_api.dart';
 import '../data/notebook.dart';
 import 'attachments.dart';
 import 'editor.dart';
 import 'markdown_view.dart';
+import 'moments.dart' show MomentActions;
 import 'style.dart';
 
 enum _Action { edit, pin, archive, delete, share }
@@ -48,6 +50,7 @@ class MemoCard extends StatelessWidget {
     this.showPin = true,
     this.leading,
     this.audience,
+    this.onDetailsChanged,
   });
   final Memo memo;
   final Notebook book;
@@ -55,6 +58,7 @@ class MemoCard extends StatelessWidget {
   final ValueChanged<String>? onTag;
   final Widget? byline, actions, leading, audience;
   final bool showPin;
+  final VoidCallback? onDetailsChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -182,12 +186,20 @@ class MemoCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) =>
-                MemoDetails(book: book, memo: memo, readOnly: readOnly),
-          ),
-        ),
+        onTap: () async {
+          var interactionsChanged = false;
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => MemoDetails(
+                book: book,
+                memo: memo,
+                readOnly: readOnly,
+                onInteractionsChanged: () => interactionsChanged = true,
+              ),
+            ),
+          );
+          if (context.mounted && interactionsChanged) onDetailsChanged?.call();
+        },
         child: Padding(
           padding: leading == null
               ? const EdgeInsets.fromLTRB(18, 9, 12, 16)
@@ -345,10 +357,12 @@ class MemoDetails extends StatelessWidget {
     required this.book,
     required this.memo,
     this.readOnly = false,
+    this.onInteractionsChanged,
   });
   final Notebook book;
   final Memo memo;
   final bool readOnly;
+  final VoidCallback? onInteractionsChanged;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -448,10 +462,66 @@ class MemoDetails extends StatelessWidget {
                           ),
                         ),
                       ),
+                      if (book.api case final api?
+                          when api.calendar &&
+                              current.remoteId != null &&
+                              !current.archived)
+                        _DetailInteractions(
+                          key: ValueKey((api, current.remoteId)),
+                          book: book,
+                          api: api,
+                          memo: current,
+                          onChanged: onInteractionsChanged,
+                        ),
                     ],
                   ),
                 ),
               ),
+      );
+    },
+  );
+}
+
+class _DetailInteractions extends StatefulWidget {
+  const _DetailInteractions({
+    super.key,
+    required this.book,
+    required this.api,
+    required this.memo,
+    this.onChanged,
+  });
+
+  final Notebook book;
+  final MemosApi api;
+  final Memo memo;
+  final VoidCallback? onChanged;
+
+  @override
+  State<_DetailInteractions> createState() => _DetailInteractionsState();
+}
+
+class _DetailInteractionsState extends State<_DetailInteractions> {
+  late final _supported = widget.api.supportsMoments();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<bool>(
+    future: _supported,
+    builder: (context, snapshot) {
+      if (snapshot.data != true) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
+            child: MomentActions(
+              book: widget.book,
+              api: widget.api,
+              memo: widget.memo,
+              detail: true,
+              onChanged: widget.onChanged,
+            ),
+          ),
+        ),
       );
     },
   );
