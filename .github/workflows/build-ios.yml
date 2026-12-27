@@ -9,8 +9,8 @@ permissions:
 jobs:
   build:
     name: iOS build and signing
-    # The standard Apple Silicon runner can build and sign arm64 iOS bundles.
-    runs-on: macos-15
+    # Use the default standard macOS queue rather than a version-specific image.
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
