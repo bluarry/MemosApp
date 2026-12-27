@@ -625,7 +625,7 @@ class _MomentActionsState extends State<MomentActions> {
               ],
             ),
           ),
-          if (widget.detail || _showThread || count > 0)
+          if (!widget.detail && (_showThread || count > 0))
             DecoratedBox(
               decoration: BoxDecoration(
                 color: momentsWell(context),
@@ -641,8 +641,7 @@ class _MomentActionsState extends State<MomentActions> {
                   book: widget.book,
                   api: widget.api,
                   parent: memo,
-                  expanded: widget.detail || _showThread,
-                  detail: widget.detail,
+                  expanded: _showThread,
                 ),
               ),
             ),
@@ -700,6 +699,23 @@ Future<bool> _reply(
         ),
       ) ==
       true;
+}
+
+class MomentDiscussion extends StatelessWidget {
+  const MomentDiscussion({
+    super.key,
+    required this.book,
+    required this.api,
+    required this.memo,
+  });
+
+  final Notebook book;
+  final MemosApi api;
+  final Memo memo;
+
+  @override
+  Widget build(BuildContext context) =>
+      _MomentReplies(book: book, api: api, parent: memo, detail: true);
 }
 
 class _MomentReplies extends StatefulWidget {

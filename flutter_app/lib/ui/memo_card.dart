@@ -8,7 +8,7 @@ import '../data/notebook.dart';
 import 'attachments.dart';
 import 'editor.dart';
 import 'markdown_view.dart';
-import 'moments.dart' show MomentActions;
+import 'moments.dart' show MomentActions, MomentDiscussion;
 import 'style.dart';
 
 enum _Action { edit, pin, archive, delete, share }
@@ -373,6 +373,9 @@ class MemoDetails extends StatelessWidget {
           : book.memos
                 .where((item) => item.id == memo.id && !item.deleted)
                 .firstOrNull;
+      final api = current?.remoteId != null && current?.archived == false
+          ? book.api
+          : null;
       final locale = Localizations.localeOf(context).toLanguageTag();
       final actions = <Widget>[
         if (current != null && !readOnly) ...[
@@ -422,57 +425,48 @@ class MemoDetails extends StatelessWidget {
                         style: Theme.of(context).textTheme.labelLarge,
                       ),
                       const SizedBox(height: 16),
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 14,
-                            children: [
-                              if (current.content.isNotEmpty)
-                                MemoMarkdown(
-                                  current.content,
-                                  selectable: true,
-                                  onTask: readOnly
-                                      ? null
-                                      : (i) => _change(
-                                          context,
-                                          () => book.change(
-                                            current.id,
-                                            content: toggleTask(
-                                              current.content,
-                                              i,
-                                            ),
+                      _DetailCards(
+                        key: ValueKey((api, current.remoteId)),
+                        book: book,
+                        api: api,
+                        memo: current,
+                        onInteractionsChanged: onInteractionsChanged,
+                        body: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 14,
+                          children: [
+                            if (current.content.isNotEmpty)
+                              MemoMarkdown(
+                                current.content,
+                                selectable: true,
+                                onTask: readOnly
+                                    ? null
+                                    : (i) => _change(
+                                        context,
+                                        () => book.change(
+                                          current.id,
+                                          content: toggleTask(
+                                            current.content,
+                                            i,
                                           ),
                                         ),
-                                ),
-                              if (current.attachments.isNotEmpty)
-                                AttachmentStrip(book, current.attachments),
-                              if (current.location case {
-                                'placeholder': String name,
-                              } when name.isNotEmpty)
-                                Row(
-                                  spacing: 8,
-                                  children: [
-                                    const Icon(Icons.place_outlined),
-                                    Flexible(child: Text(name)),
-                                  ],
-                                ),
-                            ],
-                          ),
+                                      ),
+                              ),
+                            if (current.attachments.isNotEmpty)
+                              AttachmentStrip(book, current.attachments),
+                            if (current.location case {
+                              'placeholder': String name,
+                            } when name.isNotEmpty)
+                              Row(
+                                spacing: 8,
+                                children: [
+                                  const Icon(Icons.place_outlined),
+                                  Flexible(child: Text(name)),
+                                ],
+                              ),
+                          ],
                         ),
                       ),
-                      if (book.api case final api?
-                          when api.calendar &&
-                              current.remoteId != null &&
-                              !current.archived)
-                        _DetailInteractions(
-                          key: ValueKey((api, current.remoteId)),
-                          book: book,
-                          api: api,
-                          memo: current,
-                          onChanged: onInteractionsChanged,
-                        ),
                     ],
                   ),
                 ),
@@ -482,46 +476,69 @@ class MemoDetails extends StatelessWidget {
   );
 }
 
-class _DetailInteractions extends StatefulWidget {
-  const _DetailInteractions({
+class _DetailCards extends StatefulWidget {
+  const _DetailCards({
     super.key,
     required this.book,
     required this.api,
     required this.memo,
-    this.onChanged,
+    required this.body,
+    this.onInteractionsChanged,
   });
 
   final Notebook book;
-  final MemosApi api;
+  final MemosApi? api;
   final Memo memo;
-  final VoidCallback? onChanged;
+  final Widget body;
+  final VoidCallback? onInteractionsChanged;
 
   @override
-  State<_DetailInteractions> createState() => _DetailInteractionsState();
+  State<_DetailCards> createState() => _DetailCardsState();
 }
 
-class _DetailInteractionsState extends State<_DetailInteractions> {
-  late final _supported = widget.api.supportsMoments();
+class _DetailCardsState extends State<_DetailCards> {
+  late final _supported = widget.api?.supportsMoments();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
     future: _supported,
     builder: (context, snapshot) {
-      if (snapshot.data != true) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-            child: MomentActions(
-              book: widget.book,
-              api: widget.api,
-              memo: widget.memo,
-              detail: true,
-              onChanged: widget.onChanged,
+      final api = snapshot.data == true ? widget.api : null;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(padding: const EdgeInsets.all(20), child: widget.body),
+                if (api != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    child: MomentActions(
+                      book: widget.book,
+                      api: api,
+                      memo: widget.memo,
+                      detail: true,
+                      onChanged: widget.onInteractionsChanged,
+                    ),
+                  ),
+              ],
             ),
           ),
-        ),
+          if (api != null)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
+                child: MomentDiscussion(
+                  book: widget.book,
+                  api: api,
+                  memo: widget.memo,
+                ),
+              ),
+            ),
+        ],
       );
     },
   );

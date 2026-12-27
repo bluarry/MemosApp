@@ -1328,6 +1328,37 @@ void main() {
     expect(find.byType(MemoDetails), findsOneWidget);
     expect(find.text('A first comment', findRichText: true), findsOneWidget);
     expect(find.text('A later comment', findRichText: true), findsNothing);
+    final bodyCard = find.ancestor(
+      of: find.text(memo.content, findRichText: true),
+      matching: find.byType(Card),
+    );
+    final discussionCard = find.ancestor(
+      of: find.text('Discussion'),
+      matching: find.byType(Card),
+    );
+    expect(bodyCard, findsOneWidget);
+    expect(discussionCard, findsOneWidget);
+    expect(tester.widget(bodyCard), isNot(same(tester.widget(discussionCard))));
+    for (final label in ['Like', 'Comments', 'Remove bookmark']) {
+      expect(
+        find.descendant(of: bodyCard, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(
+        of: discussionCard,
+        matching: find.byTooltip('Refresh comments'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: discussionCard,
+        matching: find.text('A first comment', findRichText: true),
+      ),
+      findsOneWidget,
+    );
 
     failNextRefresh = true;
     await tester.tap(find.byTooltip('Refresh comments'));
@@ -1339,6 +1370,10 @@ void main() {
     await tester.tap(find.text('Like'));
     await tester.pumpAndSettle();
     expect(liked, isTrue);
+    expect(
+      find.descendant(of: bodyCard, matching: find.text('1 likes')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Unlike'));
     await tester.pumpAndSettle();
     expect(liked, isFalse);
