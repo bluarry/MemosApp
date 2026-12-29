@@ -1124,6 +1124,139 @@ void main() {
   });
 
   testWidgets(
+    'Moments selects fnOS photos directly and publishes without text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final resolved = <String>[];
+      final api = MemosApi(
+        const Account(
+          'example',
+          'https://notes.example.net/',
+          'users/1',
+          'Memos',
+          ApiVersion.calendar,
+        ),
+        'token',
+        client: MockClient((request) async {
+          final Object payload;
+          switch ((request.method, request.url.path)) {
+            case ('GET', '/file/fnos/status'):
+              payload = 'gateway';
+            case ('GET', '/file/fnos/capabilities'):
+              payload = {'bound': true, 'library': true, 'direct': true};
+            case ('GET', '/file/fnos/library'):
+              expect(request.url.queryParameters['offset'], '0');
+              payload = {
+                'items': [
+                  {'name': 'NAS photo.jpg', 'ref': 'opaque-a'},
+                  {'name': 'Other photo.jpg', 'ref': 'opaque-b'},
+                ],
+                'next': 0,
+              };
+            case ('GET', '/file/fnos/preview'):
+              return http.Response('', 404);
+            case ('POST', '/file/fnos/resolve'):
+              final query = request.url.queryParameters;
+              final ref = query['ref']!;
+              resolved.add(ref);
+              payload = {
+                'name': 'attachments/$ref',
+                'filename': query['name'],
+                'type': 'image/jpeg',
+              };
+            case ('POST', '/file/fnos/direct'):
+              expect(jsonDecode(request.body), {
+                'ref': 'opaque-a',
+                'durable': true,
+              });
+              payload = {
+                'url': 'https://photos.example.net/d/abc',
+                'expiresAt': 0,
+              };
+            default:
+              fail('Unexpected ${request.method} ${request.url}');
+          }
+          return http.Response(
+            jsonEncode(payload),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(api.close);
+      final book = _FileNotebook(api: api)
+        ..preferences = const NotebookPreferences(autosave: true);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MomentComposer(book: book)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> pickPhotos({bool both = false, bool asLinks = false}) async {
+        await tester.tap(find.byTooltip('fnOS Photos'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        await tester.tap(find.text('NAS photo.jpg'));
+        if (both) await tester.tap(find.text('Other photo.jpg'));
+        await tester.pumpAndSettle();
+        if (asLinks) {
+          await tester.tap(find.widgetWithText(FilterChip, 'Insert links'));
+          await tester.pumpAndSettle();
+        }
+        await tester.tap(
+          find.text(
+            '${asLinks ? 'Insert links' : 'Add attachments'} (${both ? 2 : 1})',
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await pickPhotos(both: true);
+      expect(resolved, ['opaque-a', 'opaque-b']);
+      expect(book.memos, isEmpty);
+      final other = find.widgetWithText(InputChip, 'Other photo.jpg');
+      tester.widget<InputChip>(other).onDeleted!();
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(book.memos.single.content, isEmpty);
+      expect(book.memos.single.attachments.single.remote, {
+        'name': 'attachments/opaque-a',
+      });
+      expect(find.byType(InputChip), findsNothing);
+
+      book.memos.clear();
+      await tester.enterText(find.byType(TextField), 'Keep this caption');
+      await pickPhotos();
+      await tester.tap(find.byTooltip('Expand editor'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(InputChip, 'NAS photo.jpg'), findsOneWidget);
+      expect(find.text('Keep this caption'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(book.memos, isEmpty);
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(book.memos.single.content, 'Keep this caption');
+      expect(book.memos.single.attachments.single.name, 'NAS photo.jpg');
+      expect(find.byType(InputChip), findsNothing);
+
+      book.memos.clear();
+      await tester.enterText(find.byType(TextField), 'With a link');
+      await pickPhotos(asLinks: true);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(
+        book.memos.single.content,
+        'With a link\n\n![NAS photo.jpg](<https://photos.example.net/d/abc>)\n',
+      );
+      expect(book.memos.single.attachments, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Moments fits a narrow phone and queues only submitted comments',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(360, 780));
@@ -1185,6 +1318,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(MomentProfileHeader), findsOneWidget);
       expect(find.byType(MomentComposer), findsOneWidget);
+      expect(find.byTooltip('fnOS Photos'), findsNothing);
       expect(find.text('My bookmarks'), findsOneWidget);
       final image = find.byType(AttachmentThumbnail);
       expect(tester.getSize(image).width, greaterThan(230));

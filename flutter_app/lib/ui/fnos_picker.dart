@@ -14,6 +14,29 @@ import 'style.dart';
 typedef FnOSLink = ({String name, Uri url});
 typedef _Upload = ({PickedAttachment file, Attachment attachment});
 
+void insertFnOSLinks(TextEditingController controller, List<FnOSLink> links) {
+  final selection = controller.selection;
+  final text = controller.text;
+  final start = selection.isValid ? selection.start : text.length;
+  final end = selection.isValid ? selection.end : start;
+  final images = links
+      .map((link) {
+        final title = link.name
+            .replaceAll(RegExp(r'[\r\n]+'), ' ')
+            .replaceAll(r'\', r'\\')
+            .replaceAll('[', r'\[')
+            .replaceAll(']', r'\]');
+        return '![$title](<${link.url}>)';
+      })
+      .join('\n');
+  final insertion =
+      '${start > 0 ? '\n\n' : ''}$images${end < text.length ? '\n\n' : '\n'}';
+  controller.value = TextEditingValue(
+    text: text.replaceRange(start, end, insertion),
+    selection: TextSelection.collapsed(offset: start + insertion.length),
+  );
+}
+
 class FnOSPicker extends StatefulWidget {
   const FnOSPicker({
     super.key,

@@ -19,6 +19,7 @@ class MemoEditor extends StatefulWidget {
     this.memo,
     this.sharedText,
     this.sharedFiles = const [],
+    this.sharedAttachments = const [],
     this.replyTo,
     this.newVisibility,
     this.returnSuccess = false,
@@ -30,6 +31,7 @@ class MemoEditor extends StatefulWidget {
   final bool returnSuccess;
   final String? sharedText;
   final List<PickedAttachment> sharedFiles;
+  final List<Attachment> sharedAttachments;
 
   @override
   State<MemoEditor> createState() => _MemoEditorState();
@@ -40,7 +42,10 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
     text: widget.memo?.content ?? widget.sharedText ?? '',
   );
   final _focus = FocusNode();
-  late final _retained = [...?widget.memo?.attachments];
+  late final _retained = [
+    ...?widget.memo?.attachments,
+    ...widget.sharedAttachments,
+  ];
   late final _added = [...widget.sharedFiles];
   late final MemosApi? _api;
   late final _fnos = _api?.hasFnOSGateway();
@@ -49,7 +54,9 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
       widget.newVisibility ??
       widget.book.defaultVisibility;
   late final _autosave =
-      widget.replyTo == null && widget.book.preferences.autosave;
+      widget.replyTo == null &&
+      !widget.returnSuccess &&
+      widget.book.preferences.autosave;
   late final String _scope;
   late Memo? _persisted = widget.memo;
   late String _visibility = widget.memo?.visibility ?? _defaultVisibility;
@@ -239,28 +246,7 @@ class _MemoEditorState extends State<MemoEditor> with WidgetsBindingObserver {
             },
             onLinks: (links) {
               if (!mounted || api != widget.book.api) return;
-              final selection = _text.selection;
-              final text = _text.text;
-              final start = selection.isValid ? selection.start : text.length;
-              final end = selection.isValid ? selection.end : start;
-              final images = links
-                  .map((link) {
-                    final title = link.name
-                        .replaceAll(RegExp(r'[\r\n]+'), ' ')
-                        .replaceAll(r'\', r'\\')
-                        .replaceAll('[', r'\[')
-                        .replaceAll(']', r'\]');
-                    return '![$title](<${link.url}>)';
-                  })
-                  .join('\n');
-              final insertion =
-                  '${start > 0 ? '\n\n' : ''}$images${end < text.length ? '\n\n' : '\n'}';
-              _text.value = TextEditingValue(
-                text: text.replaceRange(start, end, insertion),
-                selection: TextSelection.collapsed(
-                  offset: start + insertion.length,
-                ),
-              );
+              insertFnOSLinks(_text, links);
             },
           ),
         ),

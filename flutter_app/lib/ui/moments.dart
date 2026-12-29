@@ -9,6 +9,7 @@ import '../data/memos_api.dart';
 import '../data/notebook.dart';
 import 'attachments.dart';
 import 'editor.dart';
+import 'fnos_picker.dart';
 import 'markdown_view.dart';
 import 'memo_card.dart';
 import 'moment_profile.dart';
@@ -133,9 +134,15 @@ class MomentComposer extends StatefulWidget {
 class _MomentComposerState extends State<MomentComposer>
     with AutomaticKeepAliveClientMixin {
   final _controller = TextEditingController();
+  final _photos = <Attachment>[];
   late final String _scope;
+  late final _api = widget.book.api;
+  late final _fnos = _api?.hasFnOSGateway();
   late String _visibility = widget.book.defaultVisibility;
-  bool _saving = false;
+  bool _saving = false, _picking = false;
+  bool get _busy => _saving || _picking;
+  bool get _currentAccount =>
+      _scope == widget.book.scope && _api == widget.book.api;
   @override
   bool get wantKeepAlive => true;
 
@@ -146,19 +153,21 @@ class _MomentComposerState extends State<MomentComposer>
   }
 
   Future<void> _publish() async {
-    if (_saving ||
-        _controller.text.trim().isEmpty ||
-        _scope != widget.book.scope) {
+    if (_busy ||
+        (_controller.text.trim().isEmpty && _photos.isEmpty) ||
+        !_currentAccount) {
       return;
     }
     setState(() => _saving = true);
     try {
-      await widget.book.save(null, _controller.text, _visibility, [], []);
-      if (mounted) {
-        _controller.clear();
-        FocusScope.of(context).unfocus();
-        widget.onPublished?.call();
-      }
+      await widget.book.save(
+        null,
+        _controller.text,
+        _visibility,
+        List.of(_photos),
+        [],
+      );
+      _published();
     } catch (_) {
       if (mounted) momentsFailure(context);
     } finally {
@@ -166,21 +175,59 @@ class _MomentComposerState extends State<MomentComposer>
     }
   }
 
+  void _published() {
+    if (!mounted || !_currentAccount) return;
+    setState(_photos.clear);
+    _controller.clear();
+    FocusScope.of(context).unfocus();
+    widget.onPublished?.call();
+  }
+
+  Future<void> _pickFnOS(MemosApi api) async {
+    if (_busy || !_currentAccount) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _picking = true);
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => FnOSPicker(
+            api: api,
+            onAttachments: (files) {
+              if (!mounted || !_currentAccount) return;
+              setState(() {
+                final ids = _photos.map((file) => file.id).toSet();
+                _photos.addAll(files.where((file) => ids.add(file.id)));
+              });
+            },
+            onLinks: (links) {
+              if (!mounted || !_currentAccount) return;
+              insertFnOSLinks(_controller, links);
+            },
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   Future<void> _expand() async {
+    if (_busy || !_currentAccount) return;
+    final text = _controller.text;
+    final attachments = List.of(_photos);
+    final visibility = _visibility;
     final sent = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => MemoEditor(
           book: widget.book,
-          sharedText: _controller.text,
-          newVisibility: _visibility,
+          sharedText: text,
+          sharedAttachments: attachments,
+          newVisibility: visibility,
           returnSuccess: true,
         ),
       ),
     );
-    if (sent == true && mounted) {
-      _controller.clear();
-      widget.onPublished?.call();
-    }
+    if (sent == true) _published();
   }
 
   @override
@@ -199,7 +246,7 @@ class _MomentComposerState extends State<MomentComposer>
           children: [
             TextField(
               controller: _controller,
-              readOnly: _saving,
+              readOnly: _busy,
               minLines: 1,
               maxLines: 6,
               decoration: InputDecoration(
@@ -209,22 +256,62 @@ class _MomentComposerState extends State<MomentComposer>
                 hintText: tr(context, '此刻的想法…', 'What’s on your mind?'),
               ),
             ),
+            if (_photos.isNotEmpty)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      for (final photo in _photos)
+                        InputChip(
+                          avatar: const Icon(Icons.image_outlined, size: 16),
+                          label: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 180),
+                            child: Text(
+                              photo.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          onPressed: _busy
+                              ? null
+                              : () =>
+                                    viewAttachment(context, widget.book, photo),
+                          onDeleted: _busy
+                              ? null
+                              : () => setState(() => _photos.remove(photo)),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             Row(
               children: [
                 IconButton.outlined(
-                  tooltip: tr(
-                    context,
-                    '附件和飞牛相册',
-                    'Attachments and fnOS Photos',
-                  ),
-                  onPressed: _saving ? null : _expand,
+                  tooltip: tr(context, '添加附件', 'Add attachments'),
+                  onPressed: _busy ? null : _expand,
                   icon: const Icon(Icons.add, size: 18),
                 ),
+                if (_api case final api?)
+                  FutureBuilder<bool>(
+                    future: _fnos,
+                    builder: (context, snapshot) => snapshot.data == true
+                        ? IconButton(
+                            tooltip: tr(context, '飞牛相册', 'fnOS Photos'),
+                            onPressed: _busy ? null : () => _pickFnOS(api),
+                            icon: const Icon(
+                              Icons.photo_library_outlined,
+                              size: 20,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                 Expanded(
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: PopupMenuButton<String>(
-                      enabled: !_saving,
+                      enabled: !_busy,
                       initialValue: _visibility,
                       onSelected: (value) =>
                           setState(() => _visibility = value),
@@ -262,12 +349,13 @@ class _MomentComposerState extends State<MomentComposer>
                 IconButton(
                   tooltip: tr(context, '展开编辑器', 'Expand editor'),
                   icon: const Icon(Icons.open_in_full, size: 16),
-                  onPressed: _saving ? null : _expand,
+                  onPressed: _busy ? null : _expand,
                 ),
                 ValueListenableBuilder(
                   valueListenable: _controller,
                   builder: (context, value, _) => OutlinedButton(
-                    onPressed: _saving || value.text.trim().isEmpty
+                    onPressed:
+                        _busy || (value.text.trim().isEmpty && _photos.isEmpty)
                         ? null
                         : _publish,
                     child: Text(tr(context, '保存', 'Save')),
